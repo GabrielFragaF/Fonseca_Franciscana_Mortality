@@ -1,0 +1,1736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fonseca et al. | Franciscana mortality</title>
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23007AFF'/%3E%3C/svg%3E">
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<!-- Leaflet + deps (swap to your local copies if needed) -->
+<link rel="stylesheet" href="./vendor/leaflet.css"/>
+<script src="./vendor/leaflet.js"></script>
+<script src="./vendor/simple-statistics.min.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+:root {
+  --accent: #007AFF;
+  --bg-map: #e9eef2;
+  --panel-bg: rgba(252, 252, 252, 0.92);
+  --border: rgba(0, 0, 0, 0.10);
+  --text-primary: #1d1d1f;
+  --text-secondary: #6e6e73;
+  --control-bg: #eef2f6;
+  --control-bg-hover: #e6ebf2;
+  --focus: rgba(0,122,255,.25);
+  --pill-border: rgba(0,0,0,.14);
+  --label-selected: #0f172a;
+  --rail-w: 260px; /* widened so the theme button sits beside the title and long tab labels fit */
+}
+body[data-theme="dark"] {
+  --panel-bg: rgba(26, 28, 33, 0.88);
+  --border: rgba(255,255,255,0.12);
+  --text-primary: #E8EAED;
+  --text-secondary: #B6BDC7;
+  --control-bg: #2B3037;
+  --control-bg-hover: #323841;
+  --focus: rgba(255,255,255,.12);
+  --pill-border: rgba(255,255,255,.22);
+  --label-selected: var(--accent);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{
+  font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+  background-color:var(--bg-map);
+  background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1000" height="1000"><path fill="%23d4e3f3" d="M0 50 L50 0 L100 50 L50 100 Z" /><path fill="%23c0d7f0" d="M0 50 L50 100 L0 100 Z" /><path fill="%23a8c9eb" d="M100 50 L50 100 L100 100 Z" /></svg>');
+  background-size:50px;color:var(--text-primary);font-size:13px
+}
+
+/* Map */
+#map{position:absolute;inset:0}
+
+/* Drawer (rail + animated panel) */
+.drawer{position:fixed;top:0;left:0;height:100%;display:flex;align-items:stretch;gap:0;z-index:1000}
+.rail{
+  width:var(--rail-w);background:rgba(255,255,255,.75);backdrop-filter:blur(14px);
+  border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:stretch;
+  padding:10px 8px;gap:8px
+}
+body[data-theme="dark"] .rail{background:rgba(20,21,24,.75)}
+.brand{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 8px 6px;color:var(--text-primary)
+}
+#brandText{
+  font-weight:700;font-size:12px;white-space:normal;line-height:1.35
+}
+
+/* Theme toggle sits inside the brand row (not docked to viewport) */
+.theme-toggle{
+  border:1px solid var(--border);
+  background:var(--panel-bg);
+  border-radius:8px;font-size:12px;padding:4px 6px;cursor:pointer;color:var(--text-secondary);
+  position:static; /* <-- inside the brand row */
+  box-shadow:0 4px 14px rgba(0,0,0,.12);
+}
+.theme-toggle:hover{background:var(--control-bg-hover)}
+
+/* Keep icons (esp. anthropogenic) a fixed size */
+.rail-btn svg{width:18px;height:18px;min-width:18px;min-height:18px;display:block} /* stable */
+
+.rail-btn{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:12px;background:transparent;padding:9px 10px;font-weight:600;font-size:12px;color:var(--text-secondary);cursor:pointer;transition:all .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-btn:hover{background:var(--control-bg-hover);color:var(--text-primary)}
+.rail-btn.active{background:#fff;color:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+body[data-theme="dark"] .rail-btn.active{background:#23262b;color:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+
+/* Push bottom items to bottom */
+.rail-spacer{flex:1 1 auto}
+.rail-footer{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.rail-summary-title{margin:8px 8px 0;font-size:11px;color:var(--text-secondary);font-weight:600}
+.rail-summary{margin:0 8px;list-style:none;padding:4px 0 0;overflow:auto;max-height:34vh;border-top:1px solid var(--border)}
+.rail-summary li{font-size:11px;padding:6px 2px;border-bottom:1px dashed var(--border)}
+.control-row{display:flex;gap:8px;margin:8px 8px 2px}
+.control-row .btn-small,
+.control-row .apply-btn{flex:1}
+.btn-small{padding:6px 10px;font-size:11px;border-radius:10px;border:1px solid var(--border);background:#fff;font-weight:700;cursor:pointer}
+.btn-small[disabled]{opacity:.5;cursor:not-allowed}
+body[data-theme="dark"] .btn-small{background:#23262b;color:#fff;border-color:var(--pill-border)}
+.apply-btn{width:auto;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:#fff;font-weight:700;cursor:pointer;transition:all .2s;font-size:12px;color:var(--text-primary)}
+.apply-btn[disabled]{opacity:.5;cursor:not-allowed}
+.apply-btn:not([disabled]):hover{box-shadow:0 2px 8px rgba(0,0,0,.1);transform:translateY(-1px)}
+body[data-theme="dark"] .apply-btn{background:#23262b;color:#fff}
+.author{font-size:10px;color:var(--text-secondary)}
+.footer-bottom{display:flex;align-items:center;justify-content:space-between;margin:0 8px 8px 8px;gap:8px}
+
+/* Language button + menu */
+.lang-wrap{position:relative}
+#langBtn{padding:4px 8px;border-radius:10px;border:1px solid var(--border);background:#fff;font-weight:700;font-size:10px;cursor:pointer;line-height:1}
+body[data-theme="dark"] #langBtn{background:#23262b;color:#fff;border-color:var(--pill-border)}
+.lang-menu{position:absolute;right:0;bottom:110%;background:var(--panel-bg);backdrop-filter:blur(10px);border:1px solid var(--border);box-shadow:0 6px 18px rgba(0,0,0,.12);border-radius:10px;min-width:160px;z-index:1002}
+.lang-menu ul{list-style:none;margin:0;padding:6px}
+.lang-menu li{padding:6px 8px;border-radius:8px;cursor:pointer;font-size:12px;color:var(--text-primary)}
+.lang-menu li:hover{background:var(--control-bg-hover)}
+.lang-menu[hidden]{display:none}
+
+/* Animated panel */
+.panel{
+  position:fixed;left:var(--rail-w);top:auto;bottom:auto;max-height:78vh;width:330px;background:var(--panel-bg);
+  backdrop-filter:blur(28px)saturate(200%);-webkit-backdrop-filter:blur(28px)saturate(200%);
+  border:1px solid rgba(255,255,255,.6);box-shadow:12px 12px 48px rgba(0,0,0,.12);display:flex;flex-direction:column;border-radius:14px;
+  opacity:0;pointer-events:none;transform:translateX(-14px) scale(.96);transform-origin:left var(--anchorY, 50%);
+  transition:opacity .25s, transform .35s cubic-bezier(.2,1,.2,1); z-index:1001
+}
+.drawer.open .panel{opacity:1;pointer-events:auto;transform:translateX(0) scale(1)}
+.head{padding:10px 14px;border-bottom:1px solid var(--border)}
+.head h1{margin:0;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.content{padding:14px;overflow:auto;max-height:calc(78vh - 44px)}
+.tabpane{animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(2px)} to{opacity:1;transform:none}}
+
+.section{margin-bottom:14px}
+.section-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px}
+.section-title{margin:0;font-size:13px;font-weight:600;color:var(--text-secondary)}
+.hint{font-size:11px;color:var(--text-secondary);font-weight:500;margin-left:6px}
+
+/* Enable/disable toggles */
+.filter-toggle{display:flex;align-items:center;cursor:pointer}
+.filter-toggle input{display:none}
+.toggle-track{width:36px;height:20px;background:#d1d1d6;border-radius:10px;position:relative;transition:background-color .3s}
+.toggle-nub{position:absolute;top:2px;left:2px;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.1);transition:transform .3s cubic-bezier(.2,1,.2,1)}
+.filter-toggle input:checked + .toggle-track{background:#34C759}
+.filter-toggle input:checked + .toggle-track .toggle-nub{transform:translateX(16px)}
+.section-content.disabled{opacity:.45;transition:opacity .25s}
+
+/* Grids */
+.grid{display:grid;gap:8px}
+.grid.one{grid-template-columns:1fr}
+.grid.two{grid-template-columns:repeat(2,1fr)}
+.grid.three{grid-template-columns:repeat(3,1fr)}
+.grid.four{grid-template-columns:repeat(4,1fr)}
+.grid.five{grid-template-columns:repeat(5,1fr)}
+
+/* Pills & chips */
+.btn,.chip,select{width:100%;padding:7px 10px;border-radius:10px;border:1px solid transparent;background:var(--control-bg);font-weight:600;font-size:12px;cursor:pointer;text-align:center;color:var(--text-primary);transition:all .2s}
+.btn:hover,.chip:hover{background:var(--control-bg-hover)}
+.btn:active,.chip:active{transform:scale(.98)}
+.btn.active,.chip.active{background:#fff;border:1px solid var(--pill-border);box-shadow:0 1px 4px rgba(0,0,0,.06)}
+body[data-theme="dark"] .btn.active, body[data-theme="dark"] .chip.active{background:#23262b;border:1px solid var(--pill-border);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+
+/* Select */
+select{appearance:none;-webkit-appearance:none;-moz-appearance:none;background:#fff;border:1px solid var(--border);padding:9px 34px 9px 10px;border-radius:10px;font-weight:600;line-height:1.2;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+select:focus{outline:none;box-shadow:0 0 0 3px var(--focus)}
+#layer-type-select{
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236e6e73' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><polyline points='4,7 10,13 16,7'/></svg>");
+  background-repeat:no-repeat;background-position:right 10px center;background-size:16px
+}
+body[data-theme="dark"] select{
+  background:#23262b;
+  color:var(--text-primary);
+  border:1px solid var(--pill-border);
+}
+
+/* Hex buttons */
+.hex-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:6px;height:62px}
+.hex-btn .hex-icon{display:flex;align-items:center;justify-content:center}
+.hex-btn .hex-icon svg{display:block}
+.hex-btn:hover .hex-icon{transform:scale(1.06)}
+.hex-btn .hex-label{font-size:10px;color:var(--text-secondary)}
+
+/* Segmented control */
+.section-content.seg{max-width:230px;margin:0 auto}
+#tab-anth .section-content.seg{max-width:200px}
+.seg{display:flex;align-items:stretch;background:var(--control-bg);border-radius:10px;padding:2px;position:relative;overflow:hidden}
+.seg.disabled{opacity:.4}
+.seg input{display:none}
+.seg label{flex:1;text-align:center;padding:5px 0;font-size:11px;font-weight:600;color:var(--text-secondary);cursor:pointer;z-index:2}
+.seg .pill{position:absolute;top:2px;bottom:2px;left:0;background:#fff;border:1px solid var(--pill-border);border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.08);transition:transform .25s cubic-bezier(.2,.8,.2,1), width .2s;opacity:0;will-change:transform,width}
+.seg input:checked + label{color:var(--label-selected)}
+body[data-theme="dark"] .seg .pill{background:#23262b;border:1px solid var(--pill-border)}
+
+/* Ranges (dual handles) */
+.labels{display:flex;justify-content:space-between;font-weight:700;font-size:11px;color:#374151;margin-bottom:6px}
+/* Dark mode: make year slider labels white */
+body[data-theme="dark"] [data-filter-section="year"] .labels,
+body[data-theme="dark"] [data-filter-section="month"] .labels {
+  color: #fff;
+}
+.track-wrap{position:relative;height:38px}
+.track,.hl{position:absolute;left:10px;right:10px;top:14px;height:8px;border-radius:6px}
+.track{background:var(--control-bg)}
+.hl{background:var(--accent);z-index:1}
+.handle{position:absolute;top:10px;width:18px;height:18px;background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.15);cursor:grab;z-index:2;transition:transform .2s}
+.handle:active{cursor:grabbing;transform:scale(1.12)}
+
+/* Legend */
+.map-overlay{position:absolute;background:var(--panel-bg);backdrop-filter:blur(20px)saturate(180%);-webkit-backdrop-filter:blur(20px)saturate(180%);border:1px solid rgba(255,255,255,.5);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.1);padding:10px 12px;font-size:12px}
+#legend{bottom:20px;right:20px;width:260px;z-index:10050;display:block}
+.legend-header{font-weight:600;margin-bottom:8px}
+.legend-row{display:flex;align-items:center;gap:8px;margin-bottom:4px;justify-content:space-between}
+.legend-swatch{width:20px;height:12px;border-radius:3px;border:1px solid var(--border)}
+.legend-scale{margin-top:10px}
+.scale-line{height:6px;border:1px solid var(--text-secondary);border-top:none;width:120px}
+.scale-label{font-size:12px;font-weight:600;color:var(--text-secondary)}
+.legend-footer{margin-top:8px;font-size:11px;color:var(--text-secondary)}
+
+/* Hide histogram and its note (per request) */
+#histogram, #legendNote { display:none !important; }
+
+.hist{display:flex;align-items:flex-end;gap:3px;margin-top:6px;height:42px}
+.hist div{flex:1;background:#cbd5e1;border-radius:3px}
+.hist div.active{background:#94a3b8}
+.legend-note{margin-top:6px;font-size:11px;color:var(--text-secondary)}
+
+/* Toast, spinner & hover pop */
+.toast{position:absolute;top:16px;left:calc(var(--rail-w) + 16px);background:#111;color:#fff;padding:8px 12px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .25s, transform .25s;transform:translateY(-8px);z-index:1003}
+.toast.show{opacity:1;transform:none}
+#spinner{position:absolute;top:16px;right:16px;background:var(--panel-bg);border:1px solid var(--border);border-radius:10px;padding:6px 10px;box-shadow:0 4px 14px rgba(0,0,0,.1);z-index:1004;display:none}
+.leaflet-popup-hover{pointer-events:none}
+.leaflet-popup-hover .leaflet-popup-content-wrapper{background:var(--panel-bg);backdrop-filter:blur(14px);border:1px solid var(--border)}
+.leaflet-popup-hover .leaflet-popup-content{margin:8px 10px;font-size:12px}
+.fma-boundary-label{border:1px solid rgba(70,48,95,.35);border-radius:5px;background:rgba(255,255,255,.9);color:#38254b;font-weight:700;font-size:11px;box-shadow:0 1px 5px rgba(0,0,0,.18)}
+body[data-theme="dark"] .leaflet-popup-hover .leaflet-popup-content{color:#fff} /* dark mode popup text */
+</style>
+</head>
+<body>
+
+<!-- Icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"
+     xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <!-- Regular hexagon (no distortion) -->
+    <symbol id="icon-hexagon" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12 2 L20.8 7 L20.8 17 L12 22 L3.2 17 L3.2 7 Z"/>
+    </symbol>
+
+    <symbol id="icon-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+    <symbol id="icon-bio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7c4 0 4 10 8 10s4-10 8-10"/><path d="M4 17c4 0 4-10 8-10s4 10 8 10"/></symbol>
+
+    <!-- Warning triangle (danger) — keep size/stroke stable -->
+    <symbol id="icon-anth" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path vector-effect="non-scaling-stroke" d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      <line vector-effect="non-scaling-stroke" x1="12" y1="8.5" x2="12" y2="13.5"/>
+      <circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/>
+    </symbol>
+
+    <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41-1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  </defs>
+</svg>
+
+<div id="map"></div>
+
+<!-- Drawer -->
+<div id="drawer" class="drawer" data-tab="main">
+  <div class="rail">
+    <div class="brand" id="brand">
+      <span id="brandText">Fonseca et al. | Franciscana mortality</span>
+      <button id="themeBtn" class="theme-toggle" title="Toggle light/dark">
+        <svg width="16" height="16"><use id="themeIcon" href="#icon-moon" xlink:href="#icon-moon"></use></svg>
+      </button>
+    </div>
+
+    <button class="rail-btn active" data-tab="main" title="Main" id="tabBtnMain">
+      <svg><use href="#icon-main" xlink:href="#icon-main"></use></svg><span>Main</span>
+    </button>
+    <button class="rail-btn" data-tab="bio" title="Biological parameters" id="tabBtnBio">
+      <svg><use href="#icon-bio" xlink:href="#icon-bio"></use></svg><span>Biological parameters</span>
+    </button>
+    <button class="rail-btn" data-tab="anth" title="Anthropogenic interactions" id="tabBtnAnth">
+      <svg><use href="#icon-anth" xlink:href="#icon-anth"></use></svg><span>Anthropogenic interactions</span>
+    </button>
+
+    <div class="rail-spacer"></div>
+
+    <div class="rail-footer">
+      <div class="rail-summary-title" id="selectedFiltersTitle">Selected filters</div>
+      <ul id="railSummary" class="rail-summary"></ul>
+
+      <div class="control-row">
+        <button id="resetBtn" class="btn-small">Reset all</button>
+        <button id="applyBtn" class="apply-btn" disabled>Apply</button>
+      </div>
+
+      <div class="footer-bottom">
+        <div class="author" id="authorLabel">Author: Gabriel Fraga da Fonseca</div>
+        <div class="lang-wrap">
+          <button id="langBtn" aria-haspopup="true" aria-expanded="false" title="Language">EN</button>
+          <div id="langMenu" class="lang-menu" hidden>
+            <ul>
+              <li data-lang="EN">English</li>
+              <li data-lang="PT-BR">Português-BR</li>
+              <li data-lang="ES">Español</li>
+              <li data-lang="FR">Français</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="head"><h1>Main</h1></div>
+    <div class="content">
+      <!-- MAIN TAB -->
+      <section class="section tabpane" id="tab-main">
+        <div class="section" data-filter-section="grid">
+          <div class="section-header">
+            <h2 class="section-title" id="titleCellSize">Cell size (H3)</h2>
+            <label class="filter-toggle"><input type="checkbox" class="toggle-input" checked><div class="toggle-track"><div class="toggle-nub"></div></div></label>
+          </div>
+          <div class="section-content grid four" id="grid-size-selector">
+            <button class="hex-btn btn" data-val="r3"><div class="hex-icon"><svg width="30" height="30" preserveAspectRatio="xMidYMid meet"><use href="#icon-hexagon" xlink:href="#icon-hexagon"></use></svg></div><span class="hex-label">60 km</span></button>
+            <button class="hex-btn btn active" data-val="r4"><div class="hex-icon"><svg width="24" height="24" preserveAspectRatio="xMidYMid meet"><use href="#icon-hexagon" xlink:href="#icon-hexagon"></use></svg></div><span class="hex-label">22.6 km</span></button>
+            <button class="hex-btn btn" data-val="r5"><div class="hex-icon"><svg width="18" height="18" preserveAspectRatio="xMidYMid meet"><use href="#icon-hexagon" xlink:href="#icon-hexagon"></use></svg></div><span class="hex-label">8.6 km</span></button>
+            <button class="hex-btn btn" data-val="r6"><div class="hex-icon"><svg width="14" height="14" preserveAspectRatio="xMidYMid meet"><use href="#icon-hexagon" xlink:href="#icon-hexagon"></use></svg></div><span class="hex-label">3.2 km</span></button>
+          </div>
+        </div>
+
+        <!-- Map layer -->
+        <div class="section" data-filter-section="layer">
+          <div class="section-header">
+            <h2 class="section-title" id="titleMapLayer">Map layer</h2>
+            <label class="filter-toggle"><input type="checkbox" class="toggle-input" checked><div class="toggle-track"><div class="toggle-nub"></div></div></label>
+          </div>
+          <div class="section-content grid" id="map-layer-selector" style="gap:10px">
+            <select id="layer-type-select">
+              <option value="observed" selected>Weighted possible mortality locations</option>
+              <option value="estimation">Estimated at-sea deaths</option>
+            </select>
+            <p class="hint" style="line-height:1.45;margin:0">Weighted locations sum to 4,302 strandings. Estimated deaths use low (39%), mean (31%), and high (24%) carcass flotation scenarios.</p>
+            <div class="seg disabled" id="estimation-options">
+              <!-- Low, mean, and high mortality estimates use 39%, 31%, and 24% flotation, respectively. -->
+              <input type="radio" id="est-low" name="estimation" value="Low"><label for="est-low" id="estLblLow">Low</label>
+              <input type="radio" id="est-mean" name="estimation" value="Mean" checked><label for="est-mean" id="estLblMean">Mean</label>
+              <input type="radio" id="est-high" name="estimation" value="High"><label for="est-high" id="estLblHigh">High</label>
+              <div class="pill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Basemap -->
+        <div class="section" data-filter-section="basemap">
+          <div class="section-header">
+            <h2 class="section-title" id="titleBasemap">Basemap</h2>
+            <label class="filter-toggle"><input type="checkbox" class="toggle-input" checked><div class="toggle-track"><div class="toggle-nub"></div></div></label>
+          </div>
+          <div class="section-content grid four" id="basemapBtns">
+            <button class="btn active" data-map="Light" id="bmLight">Light</button>
+            <button class="btn" data-map="Satellite" id="bmSat">Satellite</button>
+            <button class="btn" data-map="Terrain" id="bmTer">Terrain</button>
+            <button class="btn" data-map="Dark" id="bmDark">Dark</button>
+          </div>
+        </div>
+
+        <!-- Taxonomic group -->
+        <div class="section" data-filter-section="taxon">
+          <div class="section-header">
+            <h2 class="section-title" id="titleTaxon">Taxonomic group</h2>
+            <label class="filter-toggle"><input type="checkbox" class="toggle-input" checked><div class="toggle-track"><div class="toggle-nub"></div></div></label>
+          </div>
+          <div class="section-content grid one" id="taxonChips">
+            <button class="btn chip active" data-group="Cetaceans" id="taxCetaceans">Cetaceans</button>
+          </div>
+        </div>
+
+        <!-- Species -->
+        <div class="section" data-filter-section="species">
+          <div class="section-header">
+            <h2 class="section-title" id="titleSpecies">Species</h2>
+            <label class="filter-toggle"><input type="checkbox" class="toggle-input" checked><div class="toggle-track"><div class="toggle-nub"></div></div></label>
+          </div>
+          <div class="section-content">
+            <div class="grid two" style="margin-bottom:8px">
+              <button class="btn" id="speciesAll">Select all</button>
+              <button class="btn" id="speciesNone">Select none</button>
+            </div>
+            <div class="grid one" id="speciesChips">
+              <button class="btn chip active" data-species="Pontoporia blainvillei"><em>Pontoporia blainvillei</em></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Year -->
+        <div class="section" data-filter-section="year">
+          <div class="section-header"><h2 class="section-title" id="titleYear">Year</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content disabled">
+            <div class="labels"><span id="yStartL">2015</span><span id="yEndL">2024</span></div>
+            <div class="track-wrap" id="yearWrap" data-start-frac="0" data-end-frac="1">
+              <div class="track"></div>
+              <div class="hl" id="yHL"></div>
+              <div class="handle" id="yStart" role="slider" aria-label="Start year" tabindex="0"></div>
+              <div class="handle" id="yEnd" role="slider" aria-label="End year" tabindex="0"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Month -->
+        <div class="section" data-filter-section="month">
+          <div class="section-header"><h2 class="section-title" id="titleMonth">Month</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content disabled">
+            <div class="labels"><span id="mStartL">Jan</span><span id="mEndL">Dec</span></div>
+            <div class="track-wrap" id="monthWrap" data-start-frac="0" data-end-frac="1">
+              <div class="track"></div>
+              <div class="hl" id="mHL"></div>
+              <div class="handle" id="mStart" role="slider" aria-label="Start month" tabindex="0"></div>
+              <div class="handle" id="mEnd" role="slider" aria-label="End month" tabindex="0"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Seasons -->
+        <div class="section" data-filter-section="season">
+          <div class="section-header"><h2 class="section-title" id="titleSeason">Season <span class="hint" id="titleSeasonHint">Southern hemisphere</span></h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content grid two disabled" id="seasonBtns">
+            <button class="btn" data-season="summer" id="btnSummer">Summer (Dec–Feb)</button>
+            <button class="btn" data-season="autumn" id="btnAutumn">Autumn (Mar–May)</button>
+            <button class="btn" data-season="winter" id="btnWinter">Winter (Jun–Aug)</button>
+            <button class="btn" data-season="spring" id="btnSpring">Spring (Sep–Nov)</button>
+          </div>
+        </div>
+
+        <!-- FMA selection at the stranding location and at possible mortality positions are independent filters. -->
+        <div class="section" data-filter-section="stranding-fma">
+          <div class="section-header"><h2 class="section-title" id="titleStrandingFma">Stranding FMA</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content grid three disabled" data-button-group="stranding-fma">
+            <button class="btn chip" data-val="FMA IIA">FMA IIa</button>
+            <button class="btn chip" data-val="FMA IIB">FMA IIb</button>
+            <button class="btn chip" data-val="FMA III">FMA III</button>
+          </div>
+        </div>
+        <div class="section" data-filter-section="mortality-fma">
+          <div class="section-header"><h2 class="section-title" id="titleMortalityFma">At-sea mortality FMA</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content grid three disabled" data-button-group="mortality-fma">
+            <button class="btn chip" data-val="FMA IIA">FMA IIa</button>
+            <button class="btn chip" data-val="FMA IIB">FMA IIb</button>
+            <button class="btn chip" data-val="FMA III">FMA III</button>
+          </div>
+        </div>
+        <p class="hint" style="line-height:1.45;margin:0 8px 10px">FMA divider lines are indicative latitude divisions (23.8°S and 27.6°S) corresponding to transitions in the table’s assignments.</p>
+      </section>
+
+      <!-- BIO TAB -->
+      <section class="section tabpane" id="tab-bio" hidden>
+        <div class="section" data-filter-section="sex">
+          <div class="section-header"><h2 class="section-title" id="titleSex">Sex</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content grid three disabled" data-button-group="sex">
+            <button class="btn chip" data-val="Female" id="sexFemale">Female</button>
+            <button class="btn chip" data-val="Male" id="sexMale">Male</button>
+            <button class="btn chip" data-val="Indetermined" id="sexIndet">Indetermined</button>
+          </div>
+        </div>
+        <div class="section" data-filter-section="stage">
+          <div class="section-header"><h2 class="section-title" id="titleStage">Development stage</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content grid three disabled" data-button-group="stage">
+            <button class="btn chip" data-val="Hatchling" id="stageHatch">Hatchling</button>
+            <button class="btn chip" data-val="Juvenile" id="stageJuv">Juvenile</button>
+            <button class="btn chip" data-val="Adult" id="stageAdult">Adult</button>
+            <button class="btn chip" data-val="Fetus" id="stageFetus">Fetus</button>
+            <button class="btn chip" data-val="Indetermined" id="stageIndet">Indetermined</button>
+          </div>
+        </div>
+        <div class="section" data-filter-section="decomp">
+          <div class="section-header"><h2 class="section-title" id="titleDecomp">Decomposition code</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content grid five disabled" data-button-group="decomp">
+            <button class="btn chip" data-val="1" title="Alive">1</button>
+            <button class="btn chip" data-val="2" title="Fresh carcass">2</button>
+            <button class="btn chip" data-val="3" title="Moderate decomposition">3</button>
+            <button class="btn chip" data-val="4" title="Advanced decomposition">4</button>
+            <button class="btn chip" data-val="5" title="Mummified">5</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANTH TAB -->
+      <section class="section tabpane" id="tab-anth" hidden>
+        <div class="section" data-filter-section="fishing">
+          <div class="section-header"><h2 class="section-title" id="titleFishing">Fishing</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content seg disabled" data-name="fish">
+            <input type="radio" id="fish-yes" name="fish" value="Yes"><label for="fish-yes" id="lblFishYes">Yes</label>
+            <input type="radio" id="fish-no" name="fish" value="No"><label for="fish-no" id="lblFishNo">No</label>
+            <div class="pill"></div>
+          </div>
+        </div>
+
+        <div class="section" data-filter-section="debris">
+          <div class="section-header"><h2 class="section-title" id="titleDebris">Marine debris</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content seg disabled" data-name="debris">
+            <input type="radio" id="debris-yes" name="debris" value="Yes"><label for="debris-yes" id="lblDebYes">Yes</label>
+            <input type="radio" id="debris-no" name="debris" value="No"><label for="debris-no" id="lblDebNo">No</label>
+            <div class="pill"></div>
+          </div>
+        </div>
+
+        <div class="section" data-filter-section="boat">
+          <div class="section-header"><h2 class="section-title" id="titleBoat">Boat collision</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content seg disabled" data-name="boat">
+            <input type="radio" id="boat-yes" name="boat" value="Yes"><label for="boat-yes" id="lblBoatYes">Yes</label>
+            <input type="radio" id="boat-no" name="boat" value="No"><label for="boat-no" id="lblBoatNo">No</label>
+            <div class="pill"></div>
+          </div>
+        </div>
+
+        <div class="section" data-filter-section="dredge">
+          <div class="section-header"><h2 class="section-title" id="titleDredge">Dredging</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content seg disabled" data-name="dredge">
+            <input type="radio" id="dredge-yes" name="dredge" value="Yes"><label for="dredge-yes" id="lblDredYes">Yes</label>
+            <input type="radio" id="dredge-no" name="dredge" value="No"><label for="dredge-no" id="lblDredNo">No</label>
+            <div class="pill"></div>
+          </div>
+        </div>
+
+        <div class="section" data-filter-section="aggression">
+          <div class="section-header"><h2 class="section-title" id="titleAggression">Aggression</h2><label class="filter-toggle"><input type="checkbox" class="toggle-input"><div class="toggle-track"><div class="toggle-nub"></div></div></label></div>
+          <div class="section-content seg disabled" data-name="aggression">
+            <input type="radio" id="aggression-yes" name="aggression" value="Yes"><label for="aggression-yes" id="lblAgrYes">Yes</label>
+            <input type="radio" id="aggression-no" name="aggression" value="No"><label for="aggression-no" id="lblAgrNo">No</label>
+            <div class="pill"></div>
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Legend -->
+<div id="legend" class="map-overlay">
+  <div class="legend-header" id="legendTitle">Legend</div>
+  <div id="legendRows"></div>
+  <div class="hist" id="histogram" title="Distribution of cells across bins"></div>
+  <div class="legend-note" id="legendNote">Distribution of cells across legend bins (current view)</div>
+  <div class="legend-scale">
+    <div class="scale-line" id="scaleLine"></div>
+    <div class="scale-label" id="scaleLabel">≈ 100 km</div>
+  </div>
+  <div class="legend-footer" id="legendFooter">Basemap: <span id="legendBasemap">Light</span></div>
+</div>
+
+<div id="spinner">Loading…</div>
+<div class="toast" id="toast">Layer updated</div>
+
+<!-- Hidden bridge inputs (pipeline compatibility) -->
+<select id="resolution" style="display:none">
+  <option value="r3">≈ 60 km</option>
+  <option value="r4" selected>≈ 22.6 km</option>
+  <option value="r5">≈ 8.6 km</option>
+  <option value="r6">≈ 3.2 km</option>
+</select>
+<select id="counttype" style="display:none">
+  <option value="weight_csp" selected>Weighted possible mortality locations</option>
+  <option value="mortality_est_csp_low">Estimated at-sea deaths (low)</option>
+  <option value="mortality_est_csp_mean">Estimated at-sea deaths (mean)</option>
+  <option value="mortality_est_csp_high">Estimated at-sea deaths (high)</option>
+</select>
+<input id="opacity" type="range" min="0.30" max="0.90" step="0.01" value="0.65" style="display:none">
+<input id="top10" type="checkbox" style="display:none">
+
+<script>
+/* =================== MAP & BASEMAPS =================== */
+const map = L.map('map',{zoomSnap:0.25,worldCopyJump:true}).setView([-24,-45],5);
+let vtLayer = null;
+
+const BASEMAPS = {
+  Light: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'&copy; OpenStreetMap contributors' }),
+  Dark: L.layerGroup([
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
+      attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community',
+      maxNativeZoom:16, maxZoom:19
+    }),
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{
+      attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community',
+      maxNativeZoom:16, maxZoom:19
+    })
+  ]),
+  Terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{ attribution:'Map data: &copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap (CC-BY-SA)' }),
+  Satellite: L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{ attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics' })
+};
+let baseLayer = null;
+function setBasemap(name){
+  const next = BASEMAPS[name] || BASEMAPS.Light;
+  if(baseLayer) map.removeLayer(baseLayer);
+  baseLayer = next.addTo(map);
+  if (baseLayer.setZIndex) baseLayer.setZIndex(100);
+  const lb = document.getElementById('legendBasemap');
+  if(lb) lb.textContent = name;
+  if (vtLayer && vtLayer.bringToFront) vtLayer.bringToFront();
+}
+setBasemap('Light');
+L.control.scale({ metric:true, imperial:false }).addTo(map);
+map.createPane('hexPane');
+map.getPane('hexPane').style.zIndex = 450;
+map.createPane('fmaPane');
+map.getPane('fmaPane').style.zIndex = 470;
+const fmaBoundaryFeatures={type:'FeatureCollection',features:[
+  {type:'Feature',properties:{label:'FMA IIa / IIb · 23.8°S'},geometry:{type:'LineString',coordinates:[[-45.35,-23.8],[-41.8,-23.8]]}},
+  {type:'Feature',properties:{label:'FMA IIb / III · 27.6°S'},geometry:{type:'LineString',coordinates:[[-48.3,-27.6],[-44.3,-27.6]]}}
+]};
+const fmaBoundaryLayer=L.geoJSON(fmaBoundaryFeatures,{
+  pane:'fmaPane',
+  style:{color:'#46305f',weight:2,dashArray:'7 5',opacity:.95},
+  onEachFeature:(feature,layer)=>layer.bindTooltip(feature.properties.label,{permanent:true,direction:'right',className:'fma-boundary-label'})
+}).addTo(map);
+
+/* =================== UTILS =================== */
+const $ = (id)=>document.getElementById(id);
+const toast=$('toast'), spinner=$('spinner');
+const bumpToast = (msg='Layer updated')=>{
+  toast.textContent=msg; toast.classList.add('show'); setTimeout(()=>toast.classList.remove('show'), 1100);
+};
+const showSpinner=(m='Loading…')=>{ spinner.textContent=m; spinner.style.display='block'; };
+const hideSpinner=()=>{ spinner.style.display='none'; };
+window.addEventListener('error', hideSpinner);
+window.addEventListener('unhandledrejection', hideSpinner);
+
+/* =================== UI (v15) =================== */
+const drawer = $('drawer');
+const panel = $('panel');
+const panes = [...document.querySelectorAll('.tabpane')];
+const railBtns = [...document.querySelectorAll('.rail-btn')];
+const applyBtn = $('applyBtn');
+const resetBtn = $('resetBtn');
+let dirty=false;
+function markDirty(){ if(!dirty){ dirty=true; applyBtn && applyBtn.removeAttribute('disabled'); } }
+
+function clearSection(sectionEl){
+  const content = sectionEl.querySelector('.section-content');
+  if(!content) return;
+  content.querySelectorAll('.btn, .chip').forEach(b=> b.classList.remove('active'));
+  content.querySelectorAll('input[type="radio"]').forEach(r=> r.checked=false);
+  content.querySelectorAll('.seg').forEach(seg => { syncSegPill(seg); });
+  const sel=content.querySelector('select');
+  if(sel && sel.id==='layer-type-select'){ sel.value='observed'; document.getElementById('est-mean').checked=true; syncSegPill(document.getElementById('estimation-options')); }
+}
+
+/* Dynamic panel title — now localized to selected language */
+const panelTitleEl = panel?.querySelector('.head h1');
+function setPanelTitleByTab(tabKey){
+  const fallback = { main:'Main', bio:'Biological parameters', anth:'Anthropogenic interactions' };
+  try{
+    const pack = (typeof I18N !== 'undefined' && I18N[currentLang || 'EN']) || null;
+    const titles = pack ? pack.tabs : fallback;
+    if(panelTitleEl) panelTitleEl.textContent = titles[tabKey] || titles.main || 'Main';
+  }catch(e){
+    if(panelTitleEl) panelTitleEl.textContent = fallback[tabKey] || 'Main';
+  }
+}
+railBtns.forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const tab = btn.dataset.tab;
+    const isSame = drawer.dataset.tab === tab && drawer.classList.contains('open');
+    const rect = btn.getBoundingClientRect();
+    const anchor = rect.top + rect.height/2;
+    panel.style.setProperty('--anchorY', anchor+'px');
+    railBtns.forEach(b=>b.classList.remove('active')); btn.classList.add('active');
+    panes.forEach(p=> p.hidden = (p.id !== `tab-${tab}`));
+    drawer.dataset.tab = tab;
+    setPanelTitleByTab(tab); // localized header based on selected language
+    if(isSame){ drawer.classList.remove('open'); }
+    else { drawer.classList.add('open'); requestAnimationFrame(()=>{ reflowSliders(); }); }
+  });
+});
+setPanelTitleByTab(drawer.dataset.tab || 'main');
+
+/* Theme toggle */
+const themeBtn = $('themeBtn'), themeIcon = $('themeIcon');
+themeBtn?.addEventListener('click',()=>{
+  const dark = document.body.getAttribute('data-theme') === 'dark';
+  if(dark){ document.body.removeAttribute('data-theme'); themeIcon?.setAttribute('href','#icon-moon'); themeIcon?.setAttribute('xlink:href','#icon-moon'); }
+  else { document.body.setAttribute('data-theme','dark'); themeIcon?.setAttribute('href','#icon-sun'); themeIcon?.setAttribute('xlink:href','#icon-sun'); }
+  document.querySelectorAll('.seg').forEach(syncSegPill);
+  setTimeout(()=> map.invalidateSize(), 80);
+});
+
+/* Section toggles */
+document.querySelectorAll('.filter-toggle').forEach(label=>{
+  const toggle=label.querySelector('.toggle-input');
+  const section=label.closest('[data-filter-section]');
+  const content=section.querySelector('.section-content');
+  if(toggle && !toggle.checked){ content && content.classList.add('disabled'); }
+  toggle && toggle.addEventListener('change',()=>{
+    const on = toggle.checked;
+    content && content.classList.toggle('disabled',!on);
+    if(!on){ clearSection(section); }
+    section.querySelectorAll('.seg').forEach(syncSegPill);
+    markDirty();
+  });
+});
+
+/* Hex size selection -> #resolution */
+const gridSel = $('grid-size-selector');
+gridSel && gridSel.addEventListener('click',e=>{
+  const btn=e.target.closest('button'); if(!btn) return;
+  [...gridSel.querySelectorAll('button')].forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const val = btn.dataset.val;
+  if(val){ $('resolution').value = val; }
+  markDirty();
+});
+
+/* Basemap buttons */
+const baseBox=$('basemapBtns');
+baseBox && baseBox.addEventListener('click',e=>{
+  const btn=e.target.closest('button'); if(!btn) return;
+  [...baseBox.querySelectorAll('button')].forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  setBasemap(btn.dataset.map);
+  markDirty();
+});
+
+/* Map layer selection -> #counttype */
+const layerSel=$('layer-type-select');
+const estimation=$('estimation-options');
+function syncSegPill(seg){
+  if(!seg) return;
+  const radios=[...seg.querySelectorAll('input[type="radio"]')];
+  const labels=[...seg.querySelectorAll('label')];
+  const pill=seg.querySelector('.pill');
+  if(!pill) return;
+  const idx=radios.findIndex(r=>r.checked);
+  if(idx<0){ pill.style.opacity='0'; pill.style.width='0px'; pill.style.transform='translateX(0)'; return; }
+  const lab=labels[idx];
+  const segRect=seg.getBoundingClientRect();
+  const labRect=lab.getBoundingClientRect();
+  const left=labRect.left - segRect.left;
+  const width=labRect.width;
+  pill.style.opacity='1';
+  pill.style.width = width + 'px';
+  pill.style.transform = `translateX(${left}px)`;
+}
+function updateEstimationVisibility(){
+  const on = (layerSel?.value === 'estimation');
+  estimation?.classList.toggle('disabled', !on);
+  syncSegPill(estimation);
+}
+layerSel && layerSel.addEventListener('change',()=>{ updateEstimationVisibility(); markDirty(); });
+document.querySelectorAll('.seg').forEach(seg=> seg.addEventListener('change',()=>{ syncSegPill(seg); markDirty(); }));
+document.querySelectorAll('.seg').forEach(syncSegPill);
+updateEstimationVisibility();
+
+/* Taxonomic group -> species availability */
+const taxonChips = $('taxonChips');
+function syncSpeciesVisibility(){
+  const secSpecies = document.querySelector('[data-filter-section="species"] .section-content');
+  const hasCetaceans = !!(taxonChips && taxonChips.querySelector('.chip.active[data-group="Cetaceans"]'));
+  if(secSpecies){
+    secSpecies.classList.toggle('disabled', !hasCetaceans);
+    if(!hasCetaceans){ secSpecies.querySelectorAll('.chip').forEach(c=> c.classList.remove('active')); }
+    else { secSpecies.querySelectorAll('.chip').forEach(c=> c.classList.add('active')); }
+  }
+}
+taxonChips && taxonChips.addEventListener('click', e=>{
+  const btn=e.target.closest('.chip'); if(!btn) return;
+  if(btn.classList.contains('active') && taxonChips.querySelectorAll('.chip.active').length<=1){ bumpToast('At least one taxonomic group is required'); return; }
+  btn.classList.toggle('active');
+  syncSpeciesVisibility();
+  markDirty();
+});
+syncSpeciesVisibility();
+
+/* Species chips */
+const speciesBox=$('speciesChips');
+const speciesAll=$('speciesAll');
+const speciesNone=$('speciesNone');
+speciesBox && speciesBox.addEventListener('click',e=>{
+  const btn=e.target.closest('.chip'); if(!btn) return;
+  const secContent = speciesBox.closest('.section-content');
+  if(secContent && secContent.classList.contains('disabled')) return;
+  const activeCount=speciesBox.querySelectorAll('.chip.active').length;
+  if(btn.classList.contains('active') && activeCount<=1){ bumpToast('At least one species required'); return; }
+  btn.classList.toggle('active'); markDirty();
+});
+speciesAll && speciesAll.addEventListener('click',()=>{ speciesBox && speciesBox.querySelectorAll('.chip').forEach(c=>c.classList.add('active')); markDirty(); });
+speciesNone && speciesNone.addEventListener('click',()=>{ speciesBox && speciesBox.querySelectorAll('.chip').forEach(c=>c.classList.remove('active')); markDirty(); });
+
+/* Bio multi-select chips */
+document.querySelectorAll('[data-button-group]').forEach(group=>{
+  group.addEventListener('click',e=>{
+    const btn=e.target.closest('.chip'); if(!btn || group.classList.contains('disabled')) return;
+    btn.classList.toggle('active'); markDirty();
+  });
+});
+
+/* Dual-range sliders */
+function makeRange(wrap, hl, startHandle, endHandle, onUpdate){
+  if(!wrap||!hl||!startHandle||!endHandle) return;
+  let W=0;
+  function calcW(){ const r=wrap.getBoundingClientRect(); W=Math.max(20,(r.width-20)||0); return W; }
+  function draw(){ calcW(); const s=parseFloat(startHandle.style.left||'0'); const e=parseFloat(endHandle.style.left||`${W}`); hl.style.left=(s+10)+'px'; hl.style.width=(e-s)+'px'; onUpdate && onUpdate(); }
+  function setFracs(sf,ef){ calcW(); sf=Math.max(0,Math.min(1,sf)); ef=Math.max(sf,Math.min(1,ef)); startHandle.style.left=(sf*W)+'px'; endHandle.style.left=(ef*W)+'px'; wrap.dataset.startFrac=sf; wrap.dataset.endFrac=ef; draw(); }
+  function getFracs(){ calcW(); const s=parseFloat(startHandle.style.left||'0'); const e=parseFloat(endHandle.style.left||`${W}`); return {sf:(s/W)||0, ef:(e/W)||1}; }
+  function clamp(x,min,max){ return Math.max(min, Math.min(max, x)); }
+  function attach(handle,isStart){
+    let active=false;
+    const move=(e)=>{ if(!active) return; e.preventDefault();
+      calcW(); let x=(e.touches?e.touches[0].clientX:e.clientX)-wrap.getBoundingClientRect().left-10;
+      x=clamp(x,0,W);
+      const other=parseFloat((isStart? endHandle.style.left : startHandle.style.left) || (isStart? `${W}`:'0'));
+      if(isStart && x>=other) x=other; if(!isStart && x<=other) x=other;
+      handle.style.left=x+'px'; const {sf,ef}=getFracs(); wrap.dataset.startFrac=sf; wrap.dataset.endFrac=ef; draw();
+    };
+    const up=()=>{ active=false; document.removeEventListener('mousemove',move); document.removeEventListener('touchmove',move); };
+    const down=()=>{ active=true; document.addEventListener('mousemove',move); document.addEventListener('touchmove',move,{passive:false}); };
+    handle.addEventListener('mousedown',down); handle.addEventListener('touchstart',down,{passive:true});
+    document.addEventListener('mouseup',up); document.addEventListener('touchend',up);
+    handle.addEventListener('keydown',(e)=>{
+      calcW(); const step=W/20; let x=parseFloat(handle.style.left||'0');
+      if(e.key==='ArrowLeft') x-=step; if(e.key==='ArrowRight') x+=step;
+      x=clamp(x,0,W);
+      const other=parseFloat((isStart? endHandle.style.left : startHandle.style.left) || (isStart? `${W}`:'0'));
+      if(isStart && x>=other) x=other; if(!isStart && x<=other) x=other;
+      handle.style.left=x+'px'; const {sf,ef}=getFracs(); wrap.dataset.startFrac=sf; wrap.dataset.endFrac=ef; draw();
+    });
+  }
+  wrap.addEventListener('mousedown',(e)=>{
+    if(e.target!==wrap) return;
+    calcW(); let x=e.clientX-wrap.getBoundingClientRect().left-10; x=clamp(x,0,W);
+    const s=parseFloat(startHandle.style.left||'0'); const en=parseFloat(endHandle.style.left||`${W}`);
+    const target=(Math.abs(x-s) < Math.abs(x-en)? startHandle : endHandle);
+    target.style.left=x+'px'; const {sf,ef}=getFracs(); wrap.dataset.startFrac=sf; wrap.dataset.endFrac=ef; draw();
+  });
+  wrap._reflow = ()=>{ const sf=parseFloat(wrap.dataset.startFrac||'0'); const ef=parseFloat(wrap.dataset.endFrac||'1'); setFracs(sf,ef); };
+  attach(startHandle,true); attach(endHandle,false); wrap._reflow();
+}
+const BASE_YEAR={min:2015, max:2024};
+const YEAR = {min:2015, max:2024};
+const yWrap=$('yearWrap'), yHL=$('yHL'), yStart=$('yStart'), yEnd=$('yEnd'), yStartL=$('yStartL'), yEndL=$('yEndL');
+function updateYearLabels(){
+  const sf=parseFloat(yWrap.dataset.startFrac||'0'); const ef=parseFloat(yWrap.dataset.endFrac||'1');
+  const ys=Math.round(YEAR.min + sf*(YEAR.max-YEAR.min));
+  const ye=Math.round(YEAR.min + ef*(YEAR.max-YEAR.min));
+  yStartL.textContent=ys; yEndL.textContent=ye;
+}
+makeRange(yWrap,yHL,yStart,yEnd,updateYearLabels);
+
+const mWrap=$('monthWrap'), mHL=$('mHL'), mStart=$('mStart'), mEnd=$('mEnd'), mStartL=$('mStartL'), mEndL=$('mEndL');
+function monthLabel(m){ return new Date(2000,Math.max(0,Math.min(11,(m|0)-1))).toLocaleString('en-US',{month:'short'}); }
+function updateMonthLabels(){
+  const sf=parseFloat(mWrap.dataset.startFrac||'0'); const ef=parseFloat(mWrap.dataset.endFrac||'1');
+  const ms=Math.max(1,Math.min(12, Math.round(1 + sf*11)));
+  const me=Math.max(1,Math.min(12, Math.round(1 + ef*11)));
+  mStartL.textContent=monthLabel(ms); mEndL.textContent=monthLabel(me);
+}
+makeRange(mWrap,mHL,mStart,mEnd,updateMonthLabels);
+function reflowSliders(){ yWrap && yWrap._reflow && yWrap._reflow(); updateYearLabels(); mWrap && mWrap._reflow && mWrap._reflow(); updateMonthLabels(); }
+window.addEventListener('resize',()=>{ reflowSliders(); document.querySelectorAll('.seg').forEach(syncSegPill); });
+
+/* Seasons -> month slider union */
+const seasons={ summer:[12,1,2], autumn:[3,4,5], winter:[6,7,8], spring:[9,10,11] };
+const seasonBox=$('seasonBtns');
+seasonBox && seasonBox.addEventListener('click',e=>{
+  const btn=e.target.closest('.btn'); if(!btn || seasonBox.classList.contains('disabled')) return;
+  btn.classList.toggle('active');
+  const act=[...seasonBox.querySelectorAll('.btn.active')].map(b=> b.dataset.season);
+  if(act.length===0){ markDirty(); return; }
+  const months=[...new Set(act.flatMap(k=>seasons[k]))].sort((a,b)=>a-b);
+  const ms=Math.min(...months), me=Math.max(...months);
+  const sf=(ms-1)/11, ef=(me-1)/11;
+  mWrap.dataset.startFrac=sf; mWrap.dataset.endFrac=ef; reflowSliders(); markDirty();
+});
+
+/* =================== DATA PIPELINE =================== */
+const PAPER_SPECIES = Object.freeze(['Pontoporia blainvillei']);
+const mapDataCache = new Map();
+function fileFor(res){ return `./data/franciscana_h3_${res}.geojson?v=franciscana-v1`; }
+async function getMapData(res){
+  const url=fileFor(res);
+  if(mapDataCache.has(url)) return mapDataCache.get(url);
+  const response=await fetch(url);
+  if(!response.ok) throw new Error(`Could not load ${url}: HTTP ${response.status}`);
+  const collection=await response.json();
+  for(const feature of collection.features){
+    const ring=feature.geometry?.coordinates?.[0]||[];
+    const xs=ring.map(p=>p[0]), ys=ring.map(p=>p[1]);
+    feature.__bbox=xs.length ? [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)] : null;
+  }
+  const data={url,collection};
+  mapDataCache.set(url,data);
+  return data;
+}
+
+/* Color ramp for the single franciscana species */
+const ramps={
+  'Pontoporia blainvillei':['#f1eef6','#bdc9e1','#74a9cf','#2b8cbe','#045a8d'],
+  'multi':['#f1eef6','#bdc9e1','#74a9cf','#2b8cbe','#045a8d']
+};
+function currentRamp(){ return ramps[PAPER_SPECIES[0]]; }
+
+/* Canonicalization */
+const canonMaps = {
+  season:{ 'outono':'Autumn','primavera':'Spring','verao':'Summer','verão':'Summer','inverno':'Winter','autumn':'Autumn','spring':'Spring','summer':'Summer','winter':'Winter' },
+  sex:{ 'femea':'Female','fêmea':'Female','female':'Female','macho':'Male','male':'Male','undefined':'Unknown','indefinido':'Unknown','unknown':'Unknown','indetermined':'Unknown','': 'Unknown', null:'Unknown', undefined:'Unknown' },
+  stage:{ 'adulto':'Adult','adult':'Adult','juvenil':'Juvenile','juvenile':'Juvenile','filhote':'Hatchling','hatchling':'Hatchling','feto':'Fetus','fetus':'Fetus','indeterminado':'Unknown','indeterminate':'Unknown','indetermined':'Unknown','unknown':'Unknown' },
+  yesno:{ 'sim':'Yes','não':'No','nao':'No','yes':'Yes','no':'No' }
+};
+function toCanon(str,kind){
+  if(str==null) return kind==='sex'||kind==='stage'||kind==='season'?'Unknown': '';
+  const s = String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const map = canonMaps[kind]; return (map && map[s]) ? map[s] : (kind==='season'||kind==='sex'||kind==='stage' ? (s? s[0].toUpperCase()+s.slice(1):'Unknown') : String(str));
+}
+function canonYear(y){ if(y==null) return ''; const s=String(y).trim(); return s.endsWith('.0')? s.slice(0,-2) : s; }
+
+/* Dataset capabilities are read from the grouped records inside each H3 cell. */
+function capabilityProbe(data){
+  const caps = { hasYear:false, observedYears:new Set(), hasMonth:false, hasSex:false, hasStage:false, hasSeason:false, hasStrandingFma:false, hasMortalityFma:false };
+  for(const cell of data.collection.features){
+    for(const group of cell.properties.groups){
+      if(group.year!=null){ caps.hasYear=true; const year=+canonYear(group.year); if(year) caps.observedYears.add(year); }
+      if(group.month!=null) caps.hasMonth=true;
+      if(group.sex!=null) caps.hasSex=true;
+      if(group.development_stage!=null) caps.hasStage=true;
+      if(group.season!=null) caps.hasSeason=true;
+      if(group.stranding_fma!=null) caps.hasStrandingFma=true;
+      if(group.mortality_fma!=null) caps.hasMortalityFma=true;
+    }
+  }
+  return caps;
+}
+
+/* Selection helpers */
+function sectionEnabled(key){
+  const el = document.querySelector(`[data-filter-section="${key}"] .section-content`);
+  return el && !el.classList.contains('disabled');
+}
+function getSpecies(){
+  if(!sectionEnabled('species')) return [];
+  return [...document.querySelectorAll('#speciesChips .chip.active')].map(b=> b.dataset.species);
+}
+function getBioSet(group){
+  if(!sectionEnabled(group)) return [];
+  return [...document.querySelectorAll(`[data-filter-section="${group}"] .section-content .chip.active`)].map(b=> b.dataset.val);
+}
+function getSeasons(){
+  if(!sectionEnabled('season')) return [];
+  return [...document.querySelectorAll('#seasonBtns .btn.active')].map(b=> b.dataset.season);
+}
+function getAnthRadio(name){
+  const box = document.querySelector(`[data-name="${name}"]`);
+  if(!box || box.classList.contains('disabled')) return null;
+  const r = box.querySelector('input:checked'); return r ? r.value : null;
+}
+function getYearRange(){
+  if(!sectionEnabled('year')) return null;
+  const ys = +$('yStartL').textContent; const ye = +$('yEndL').textContent;
+  const arr=[]; for(let y=ys;y<=ye;y++) arr.push(String(y));
+  return arr;
+}
+function getMonthRange(){
+  if(!sectionEnabled('month')) return null;
+  const mapMon={"Jan":1,"Feb":2,"Mar":3,"Apr":4,"May":5,"Jun":6,"Jul":7,"Aug":8,"Sep":9,"Oct":10,"Nov":11,"Dec":12};
+  const s = mapMon[$('mStartL').textContent]||1;
+  const e = mapMon[$('mEndL').textContent]||12;
+  const arr=[]; for(let m=s;m<=e;m++) arr.push(String(m));
+  return arr;
+}
+
+/* Predicate construction */
+function readFilterSelections(caps){
+  const sel = {
+    species: new Set(getSpecies()),
+    development_stage: new Set(getBioSet('stage').map(v=> v==='Indetermined' ? 'Unknown' : v)),
+    sex: new Set(getBioSet('sex').map(v=> v==='Indetermined' ? 'Unknown' : v)),
+    season: new Set(getSeasons().map(s=> toCanon(s,'season'))),
+    decomposition_code: new Set(getBioSet('decomp')),
+    stranding_fma: new Set(getBioSet('stranding-fma')),
+    mortality_fma: new Set(getBioSet('mortality-fma')),
+    year: new Set(getYearRange() || []),
+    month: new Set(getMonthRange() || []),
+    Fishing: new Set(),
+    Marine_Debris: new Set(),
+    Aggression: new Set(),
+    Boat_collision: new Set(),
+    Dredging: new Set(),
+  };
+
+  const mapBin = [['fish','Fishing'],['debris','Marine_Debris'],['boat','Boat_collision'],['dredge','Dredging'],['aggression','Aggression']];
+  mapBin.forEach(([name,key])=>{
+    const v = getAnthRadio(name);
+    if(v==='Yes'||v==='No') sel[key].add(v);
+  });
+  const ignored=[];
+  if(!caps.hasYear && sel.year.size){ sel.year.clear(); ignored.push('Year'); }
+  if(!caps.hasMonth && sel.month.size){ sel.month.clear(); ignored.push('Month'); }
+  if(!caps.hasSex && sel.sex.size){ sel.sex.clear(); ignored.push('Sex'); }
+  if(!caps.hasStage && sel.development_stage.size){ sel.development_stage.clear(); ignored.push('Stage'); }
+  if(!caps.hasSeason && sel.season.size){ sel.season.clear(); ignored.push('Season'); }
+  if(!caps.hasStrandingFma && sel.stranding_fma.size){ sel.stranding_fma.clear(); ignored.push('Stranding FMA'); }
+  if(!caps.hasMortalityFma && sel.mortality_fma.size){ sel.mortality_fma.clear(); ignored.push('Mortality FMA'); }
+  if(ignored.length) bumpToast(ignored.join(', ')+' ignored for this dataset');
+  return sel;
+}
+function makePredicate(sel){
+  function pass(set, value){ if(!set.size) return true; return set.has(value); }
+  return (props)=>{
+    const species = String(props.species||'').trim();
+    const stage = toCanon(props.development_stage,'stage');
+    const sex = toCanon(props.sex,'sex');
+    const season = toCanon(props.season,'season');
+    const year = canonYear(props.year);
+    const month = String(props.month||'').trim();
+    const strandingFma=String(props.stranding_fma||'');
+    const mortalityFma=String(props.mortality_fma||'');
+    const h = {
+      Fishing: toCanon(props.Fishing,'yesno'),
+      Marine_Debris: toCanon(props.Marine_Debris,'yesno'),
+      Aggression: toCanon(props.Agression || props.Aggression,'yesno'),
+      Boat_collision: toCanon(props.Boat_collision,'yesno'),
+      Dredging: toCanon(props.Dredging,'yesno'),
+    };
+    const speciesMatches = !sectionEnabled('species') || sel.species.has(species);
+    return PAPER_SPECIES.includes(species) && speciesMatches &&
+      pass(sel.development_stage, stage) &&
+      pass(sel.sex, sex) &&
+      pass(sel.season, season) &&
+      pass(sel.year, year) &&
+      pass(sel.month, month) &&
+      pass(sel.decomposition_code, String(props.decomposition_code||'')) &&
+      pass(sel.stranding_fma,strandingFma) &&
+      pass(sel.mortality_fma,mortalityFma) &&
+      pass(sel.Fishing, h.Fishing) &&
+      pass(sel.Marine_Debris, h.Marine_Debris) &&
+      pass(sel.Aggression, h.Aggression) &&
+      pass(sel.Boat_collision, h.Boat_collision) &&
+      pass(sel.Dredging, h.Dredging);
+  };
+}
+
+/* Aggregation & breaks */
+/* Display-only formatter: force en-US locale (no data logic touched) */
+const nf=(v)=>{ if(v===0) return '0'; const abs=Math.abs(v); const digits=abs<1?4:abs<10?3:2; return new Intl.NumberFormat('en-US',{maximumFractionDigits:digits}).format(v); };
+
+let currentSourceKey=null;
+let metricField='weight_csp';
+let aggByHex = new Map();
+let jenksBreaks=[0,1,2,3,4,5], activeRamp=['#fee','#fca','#fb6','#d22','#a10'], histogramCounts=[0,0,0,0,0], top10Threshold=null;
+
+const metricCandidates = new Set(['weight_csp','mortality_est_csp_mean','mortality_est_csp_low','mortality_est_csp_high']);
+function lockMetricField(_sample, ct){ metricField=metricCandidates.has(ct) ? ct : 'weight_csp'; }
+
+function incObj(obj, key){ obj[key]=(obj[key]||0)+1; }
+
+function computeBinIndex(v, breaks){
+  if(!breaks || !breaks.length || !Number.isFinite(v)) return -1;
+  const n = breaks.length-1; if(n<=0) return -1;
+  if(v < breaks[0]) return 0;
+  if(v > breaks[n]) return n-1;
+  for(let i=0;i<n;i++){
+    const a=breaks[i], b=breaks[i+1];
+    if (i===n-1){ if(v>=a && v<=b) return i; }
+    else if (v>=a && v<b) return i;
+  }
+  return -1;
+}
+function computeLegendCounts(values, breaks){
+  const counts=[0,0,0,0,0];
+  const n=breaks.length-1;
+  for(const v of values){
+    const idx = computeBinIndex(v, breaks);
+    if(idx>=0 && idx<n) counts[idx]++;
+  }
+  return counts;
+}
+function p90(values){
+  const s=values.slice().sort((a,b)=>a-b);
+  const q=ss.quantileSorted(s,0.9);
+  return Number.isFinite(q)? q : null;
+}
+function quantileBreaks(values){
+  const sorted=values.slice().sort((a,b)=>a-b);
+  return ss.quantileSorted(sorted,[0,0.2,0.4,0.6,0.8,1]);
+}
+function winsorizedLogHybridBreaks(values){
+  const tail=0.02;
+  const cuts=[0.50,0.70,0.90,0.985];
+  const arr=values.filter(Number.isFinite); if(arr.length<5) return null;
+  const s=arr.slice().sort((a,b)=>a-b);
+  const qLo=ss.quantileSorted(s,tail), qHi=ss.quantileSorted(s,1-tail);
+  const w=s.map(v=>Math.max(qLo, Math.min(qHi, v))).sort((a,b)=>a-b);
+  const wt=w.map(v=>Math.log1p(Math.max(0,v))).sort((a,b)=>a-b);
+  const probs=[0].concat(cuts,1);
+  let edgesT=probs.map(p=> ss.quantileSorted(wt,p));
+  const epsT=(edgesT[edgesT.length-1]-edgesT[0]||1)*1e-9;
+  for(let i=0;i<edgesT.length-1;i++){ if(!(edgesT[i+1]>edgesT[i])) edgesT[i+1]=edgesT[i]+epsT; }
+  let edges=edgesT.map(v=>Math.expm1(v));
+  edges[0]=w[0]; edges[edges.length-1]=w[w.length-1];
+  if(edges.length>1){ edges[1]=Math.max(edges[1], 1); if(edges[0]>=edges[1]) edges[0]=Math.max(0, edges[1]-1e-6); }
+  const eps=(edges[edges.length-1]-edges[0]||1)*1e-9;
+  for(let i=0;i<edges.length-1;i++){ if(!(edges[i+1]>edges[i])) edges[i+1]=edges[i]+eps; }
+  return edges;
+}
+
+/* Aggregate grouped records in the current map view. */
+function addWeighted(obj,key,value){
+  if(!key || !Number.isFinite(value) || value<=0) return;
+  obj[key]=(obj[key]||0)+value;
+}
+function featureInBounds(feature,bounds){
+  const b=feature.__bbox;
+  return !!b && b[0]<=bounds.getEast() && b[2]>=bounds.getWest() && b[1]<=bounds.getNorth() && b[3]>=bounds.getSouth();
+}
+function aggregateViewport(data,predicate,ct){
+  aggByHex=new Map();
+  lockMetricField([],ct);
+  const bounds=map.getBounds(), values=[];
+  for(const feature of data.collection.features){
+    if(!featureInBounds(feature,bounds)) continue;
+    const hexKey=feature.properties.h3_index;
+    let entry=null;
+    for(const props of feature.properties.groups){
+      if(!predicate(props)) continue;
+      const val=Number(props[metricField]);
+      if(!Number.isFinite(val)) continue;
+      if(!entry){
+        entry={sum:0,rowCount:0,rowSexCounts:{},rowStageCounts:{},rowYearCounts:{},rowMonthCounts:{},rowSeasonCounts:{},rowStrandingFmaCounts:{},rowMortalityFmaCounts:{}};
+      }
+      entry.sum+=val;
+      entry.rowCount++;
+      const weight=Number(props.weight_csp)||0;
+      addWeighted(entry.rowSexCounts,toCanon(props.sex,'sex'),weight);
+      addWeighted(entry.rowStageCounts,toCanon(props.development_stage,'stage'),weight);
+      addWeighted(entry.rowSeasonCounts,toCanon(props.season,'season'),weight);
+      addWeighted(entry.rowYearCounts,canonYear(props.year),weight);
+      addWeighted(entry.rowMonthCounts,String(props.month??'').trim(),weight);
+      addWeighted(entry.rowStrandingFmaCounts,String(props.stranding_fma??''),weight);
+      addWeighted(entry.rowMortalityFmaCounts,String(props.mortality_fma??''),weight);
+    }
+    if(entry){ aggByHex.set(hexKey,entry); values.push(entry.sum); }
+  }
+  return values;
+}
+
+/* Legend render */
+function updateLegendFrozen(cfg){
+  const rows = $('legendRows'); rows.innerHTML='';
+  const brks = cfg.breaks, ramp = cfg.ramp;
+  const n = Math.min(ramp.length, brks.length-1);
+  for(let i=0;i<n;i++){
+    const a=brks[i], b=brks[i+1];
+    const row=document.createElement('div'); row.className='legend-row';
+    const sw=document.createElement('div'); sw.className='legend-swatch'; sw.style.background = ramp[i];
+    const lab=document.createElement('span'); lab.textContent = (i===0 && cfg.firstFloorApplied) ? `≤ ${nf(b)}` : `${nf(a)} – ${nf(b)}`;
+    row.appendChild(sw); row.appendChild(lab); rows.appendChild(row);
+  }
+  // histogram is hidden by CSS; we keep update code harmless
+  const hist=$('histogram'); if(hist) hist.innerHTML='';
+}
+
+/* Build / update layer */
+let styleConfig = null;
+async function buildLayer(){
+  showSpinner('Loading & aggregating…');
+  try{
+    const res=$('resolution').value, ct=$('counttype').value;
+    const data = await getMapData(res);
+    currentSourceKey = data.url;
+    const caps = capabilityProbe(data);
+
+    const years = Array.from(caps.observedYears.values()).sort((a,b)=>a-b);
+    YEAR.min = BASE_YEAR.min;
+    YEAR.max = years.length ? Math.max(BASE_YEAR.max, years[years.length-1]) : BASE_YEAR.max;
+    $('yStartL').textContent=YEAR.min; $('yEndL').textContent=YEAR.max;
+    yWrap.dataset.startFrac = Math.max(0,Math.min(1, parseFloat(yWrap.dataset.startFrac||'0')));
+    yWrap.dataset.endFrac   = Math.max(parseFloat(yWrap.dataset.startFrac), Math.min(1, parseFloat(yWrap.dataset.endFrac||'1')));
+    reflowSliders();
+
+    const sel = readFilterSelections(caps);
+    const predicate = makePredicate(sel);
+
+    const values = aggregateViewport(data, predicate, ct);
+    if(!values || values.length===0){ bumpToast('No data in view'); hideSpinner(); return; }
+
+    let brks = winsorizedLogHybridBreaks(values) || quantileBreaks(values);
+    const realMax = Math.max(...values);
+    if(brks && brks.length) brks[brks.length-1] = Math.max(brks[brks.length-1], realMax);
+
+    activeRamp = currentRamp();
+    jenksBreaks = brks.slice();
+    histogramCounts = computeLegendCounts(values, brks);
+    top10Threshold = p90(values);
+
+    styleConfig = { breaks: jenksBreaks.slice(), ramp: activeRamp.slice(), opacity: parseFloat($('opacity').value) };
+
+    if(vtLayer) map.removeLayer(vtLayer);
+    const visibleFeatures=data.collection.features.filter(f=>aggByHex.has(f.properties.h3_index));
+    vtLayer=L.geoJSON({type:'FeatureCollection',features:visibleFeatures},{
+      pane:'hexPane',
+      style:feature=>styleFn(feature.properties),
+      onEachFeature:(feature,layer)=>{
+        layer.properties=feature.properties;
+        layer.on('mouseover',showHover);
+        layer.on('mousemove',showHover);
+        layer.on('mouseout',()=>map.closePopup(hoverPopup));
+      }
+    }).addTo(map);
+
+    updateLegendFrozen({ breaks: styleConfig.breaks, ramp: styleConfig.ramp, histCounts: histogramCounts, firstFloorApplied:false });
+    bumpToast('Layer updated');
+  }catch(e){
+    console.error(e); bumpToast('Failed to load layer');
+  }finally{ hideSpinner(); dirty=false; applyBtn && applyBtn.setAttribute('disabled',''); }
+}
+let viewportRefreshTimer=null;
+map.on('moveend',()=>{
+  if(dirty || !vtLayer) return;
+  clearTimeout(viewportRefreshTimer);
+  viewportRefreshTimer=setTimeout(()=>buildLayer(),150);
+});
+
+function styleFn(props){
+  const key = props.h3_index || props.h3 || props.id;
+  const agg = key ? aggByHex.get(key) : undefined;
+  const v = agg ? agg.sum : undefined;
+  if(!Number.isFinite(v)) return {opacity:0, fillOpacity:0, interactive:false};
+  const idx = computeBinIndex(v, styleConfig.breaks);
+  const color = styleConfig.ramp[Math.min(Math.max(idx,0), styleConfig.ramp.length-1)];
+  return {fill:true, fillColor:color, fillOpacity: styleConfig.opacity, color:color, weight:0.5};
+}
+
+/* Hover popup (percentages; exclude Unknown) */
+let hoverPopup = L.popup({ closeButton:false, autoPan:false, className:'leaflet-popup-hover', offset:[0,-6] });
+function attachHover(vtg){
+  vtg.on('mouseover', showHover);
+  vtg.on('mousemove', showHover);
+  vtg.on('mouseout', ()=> map.closePopup(hoverPopup));
+}
+function percentageStrings(countsObj, labeler, order){
+  const filtered = {};
+  for(const k in countsObj){
+    if(!k || k==='Unknown') continue;
+    filtered[k]=countsObj[k];
+  }
+  const denom = Object.values(filtered).reduce((a,b)=>a+b,0);
+  if(!denom) return { text:'—', topKey:null, topPct:0 };
+  let entries = Object.entries(filtered);
+  if(order && Array.isArray(order)){
+    entries = entries.filter(([k])=> order.includes(k)).sort((a,b)=> order.indexOf(a[0]) - order.indexOf(b[0]));
+  }else{
+    entries.sort((a,b)=> b[1]-a[1]);
+  }
+  const parts=[];
+  let topKey=null, topPct=0;
+  entries.forEach(([k,c],idx)=>{
+    const pct = Math.round((c/denom)*100);
+    if(idx===0){ topKey=k; topPct=pct; }
+    const lab = labeler ? labeler(k) : k;
+    parts.push(lab + ' ' + pct + '%');
+  });
+  return { text: parts.join(' · '), topKey, topPct };
+}
+function labelMonthKey(k){
+  const n = parseInt(k,10);
+  if(isFinite(n) && n>=1 && n<=12) return new Date(2000,n-1).toLocaleString('en-US',{month:'short'});
+  return String(k);
+}
+function seasonOrderPercent(countsObj){
+  const order=['Summer','Autumn','Winter','Spring'];
+  return percentageStrings(countsObj, null, order).text;
+}
+function formatFma(value){
+  return String(value||'').replace(/^FMA\s+II([AB])$/i,(_match,letter)=>`FMA II${letter.toLowerCase()}`);
+}
+function showHover(e){
+  const p = e.layer && e.layer.properties || {};
+  const key = p.h3_index || p.h3 || p.id;
+  const agg = key ? aggByHex.get(key) : null;
+  if(!agg){ map.closePopup(hoverPopup); return; }
+  const v = agg.sum;
+
+  const sexCounts = agg.rowSexCounts || {};
+  const stageCounts = agg.rowStageCounts || {};
+  const yearCounts = agg.rowYearCounts || {};
+  const monthCounts = agg.rowMonthCounts || {};
+  const seasonCounts = agg.rowSeasonCounts || {};
+  const strandingFmaCounts=agg.rowStrandingFmaCounts||{};
+  const mortalityFmaCounts=agg.rowMortalityFmaCounts||{};
+
+  const sexPct = percentageStrings(sexCounts);
+  const stagePct = percentageStrings(stageCounts);
+  const yearPct = percentageStrings(yearCounts);
+  const monthPct = percentageStrings(monthCounts, labelMonthKey);
+  const seasonPctText = seasonOrderPercent(seasonCounts);
+  const strandingFmaText=percentageStrings(strandingFmaCounts,formatFma).text;
+  const mortalityFmaText=percentageStrings(mortalityFmaCounts,formatFma).text;
+
+  const popupLabels=I18N[currentLang].popup;
+  const html = `
+    <div><strong>${popupLabels.cell}</strong>: ${nf(v)}</div>
+    <div style="margin-top:4px"><strong>${popupLabels.sex}</strong>: ${sexPct.text}</div>
+    <div><strong>${popupLabels.stage}</strong>: ${stagePct.text}</div>
+    <div><strong>${popupLabels.year}</strong>: ${yearPct.topKey ? (yearPct.topKey + ' (' + yearPct.topPct + '%)') : '—'}</div>
+    <div><strong>${popupLabels.month}</strong>: ${monthPct.topKey ? (labelMonthKey(monthPct.topKey) + ' (' + monthPct.topPct + '%)') : '—'}</div>
+    <div><strong>${popupLabels.season}</strong>: ${seasonPctText}</div>
+    <div><strong>${popupLabels.strandingFma}</strong>: ${strandingFmaText}</div>
+    <div><strong>${popupLabels.mortalityFma}</strong>: ${mortalityFmaText}</div>
+  `;
+  hoverPopup.setLatLng(e.latlng).setContent(html);
+  if(!hoverPopup.isOpen()) hoverPopup.openOn(map);
+}
+
+/* Scale label */
+function updateScaleLabel(){
+  const line = $('scaleLine'), lab=$('scaleLabel');
+  if(!line||!lab) return;
+  const px = 120;
+  const size = map.getSize();
+  const centerPx = L.point(size.x/2, size.y/2);
+  const p1 = map.containerPointToLatLng(centerPx);
+  const p2 = map.containerPointToLatLng(centerPx.add([px,0]));
+  const meters = map.distance(p1,p2);
+  const km = meters/1000;
+  const pow = Math.pow(10, Math.floor(Math.log10(km||1)));
+  const mant = km/pow;
+  const niceMant = mant<1.5?1:mant<3?2:mant<7?5:10;
+  const niceKm = niceMant*pow;
+  const nicePx = px*(niceKm/km);
+  line.style.width = `${Math.max(40, Math.min(200, nicePx))}px`;
+  lab.textContent = `≈ ${nf(niceKm)} km`;
+}
+map.on('zoomend moveend resize', updateScaleLabel);
+updateScaleLabel();
+
+/* =================== APPLY, RESET & SUMMARY =================== */
+function getText(el){ return el?.textContent?.trim() || ''; }
+function abbrSpecies(name){ const [g,s]=name.split(' '); return (g&&s)? `${g[0]}. ${s}` : name; }
+
+function collectFilters(){
+  const out={};
+  const gbtn = document.querySelector('#grid-size-selector .btn.active');
+  out.grid = gbtn ? getText(gbtn.querySelector('.hex-label')) : null;
+  const baseBtn = document.querySelector('#basemapBtns .btn.active'); out.basemap = getText(baseBtn);
+  const lv = layerSel?.value;
+  if(lv==='observed') out.layer='At-sea mortality of observed strandings';
+  else{
+    const r=document.querySelector('#estimation-options input:checked');
+    const lab = r ? r.nextElementSibling?.innerText || 'Mean' : 'Mean';
+    out.layer = `Mortality estimation — ${lab}`;
+  }
+  if(sectionEnabled('species')){
+    out.species = [...document.querySelectorAll('#speciesChips .chip.active')].map(b=> getText(b));
+  }
+  ['sex','stage','decomp'].forEach(k=>{
+    if(sectionEnabled(k)){
+      out[k] = [...document.querySelectorAll(`[data-filter-section="${k}"] .chip.active`)].map(b=> getText(b));
+    }
+  });
+  if(sectionEnabled('stranding-fma')) out.strandingFma=[...document.querySelectorAll('[data-filter-section="stranding-fma"] .chip.active')].map(b=>formatFma(b.dataset.val));
+  if(sectionEnabled('mortality-fma')) out.mortalityFma=[...document.querySelectorAll('[data-filter-section="mortality-fma"] .chip.active')].map(b=>formatFma(b.dataset.val));
+  [['fish','Fishing'],['debris','Debris'],['boat','Boat'],['dredge','Dredge'],['aggression','Aggression']].forEach(([n,lab])=>{
+    const v = getAnthRadio(n); if(v) out[lab]=v;
+  });
+  if(sectionEnabled('year')) out.year = [$('yStartL').textContent, $('yEndL').textContent];
+  if(sectionEnabled('month')) out.month = [$('mStartL').textContent, $('mEndL').textContent];
+  if(sectionEnabled('season')) out.seasons = getSeasons();
+  return out;
+}
+
+function updateSummary(){
+  const f=collectFilters();
+  const rows=[];
+  if(f.layer) rows.push(`Layer: ${f.layer}`);
+  if(f.grid) rows.push(`Cell size: ${f.grid}`);
+  if(Array.isArray(f.species)){
+    const allNames=PAPER_SPECIES;
+    const allSelected = f.species.length === allNames.length;
+    if(allSelected) rows.push('Species: All species');
+    else if(f.species.length){ rows.push('Species: ' + f.species.map(n=> '<em>'+abbrSpecies(n)+'</em>').join(', ')); }
+  }
+  if(f.sex?.length) rows.push(`Sex: ${f.sex.join(', ')}`);
+  if(f.stage?.length) rows.push(`Stage: ${f.stage.join(', ')}`);
+  if(f.decomp?.length) rows.push(`Decomp: ${f.decomp.join(', ')}`);
+  if(f.strandingFma?.length) rows.push(`Stranding FMA: ${f.strandingFma.join(', ')}`);
+  if(f.mortalityFma?.length) rows.push(`At-sea mortality FMA: ${f.mortalityFma.join(', ')}`);
+  if(f.Fishing) rows.push(`Fishing: ${f.Fishing}`);
+  if(f.Debris) rows.push(`Debris: ${f.Debris}`);
+  if(f.Boat) rows.push(`Boat: ${f.Boat}`);
+  if(f.Dredge) rows.push(`Dredge: ${f.Dredge}`);
+  if(f.Aggression) rows.push(`Aggression: ${f.Aggression}`);
+  if(f.year) rows.push(`Year: ${f.year[0]}–${f.year[1]}`);
+  if(f.month) rows.push(`Month: ${f.month[0]}–${f.month[1]}`);
+  if(f.seasons?.length) rows.push(`Seasons: ${f.seasons.join(', ')}`);
+  const rs=$('railSummary'); if(rs) rs.innerHTML = rows.map(r=>`<li>${r}</li>`).join('');
+  const legendBasemap=$('legendBasemap'); if(legendBasemap && f.basemap) legendBasemap.textContent = f.basemap;
+}
+
+/* Reset all -> defaults (r4 + observed) */
+function resetAll(){
+  document.querySelectorAll('[data-filter-section]').forEach(sec=>{
+    const toggle = sec.querySelector('.toggle-input');
+    const content= sec.querySelector('.section-content');
+    const key = sec.dataset.filterSection;
+    const on = (key==='grid' || key==='layer' || key==='basemap' || key==='taxon' || key==='species');
+    if(toggle){ toggle.checked = on; }
+    if(content){ content.classList.toggle('disabled', !on); }
+    clearSection(sec);
+  });
+
+  gridSel.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.val==='r4'));
+  $('resolution').value='r4';
+
+  layerSel.value='observed';
+  updateEstimationVisibility();
+  $('counttype').value='weight_csp';
+
+  baseBox.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.map==='Light'));
+
+  document.querySelectorAll('#taxonChips .chip').forEach(c=> c.classList.toggle('active', c.dataset.group==='Cetaceans'));
+  syncSpeciesVisibility();
+
+  yWrap.dataset.startFrac='0'; yWrap.dataset.endFrac='1';
+  mWrap.dataset.startFrac='0'; mWrap.dataset.endFrac='1';
+  reflowSliders();
+
+  updateSummary();
+  markDirty();
+}
+resetBtn && resetBtn.addEventListener('click', resetAll);
+
+/* Apply -> bridge UI to hidden selects, then build */
+applyBtn && applyBtn.addEventListener('click',()=>{
+  if(layerSel?.value==='observed') $('counttype').value='weight_csp';
+  else{
+    const lev = (document.querySelector('#estimation-options input:checked')?.value || 'Mean').toLowerCase();
+    $('counttype').value = `mortality_est_csp_${lev}`;
+  }
+  updateSummary();
+  drawer.classList.remove('open');
+  buildLayer();
+});
+
+/* =================== LANGUAGE SWITCHER (UI TEXT ONLY) =================== */
+const I18N = {
+  'EN': {
+    code:'EN',
+    brand:'Fonseca et al. | Franciscana mortality',
+    tabs:{main:'Main', bio:'Biological parameters', anth:'Anthropogenic interactions'},
+    selectedFilters:'Selected filters',
+    buttons:{reset:'Reset all', apply:'Apply', selectAll:'Select all', selectNone:'Select none'},
+    sections:{
+      cellsize:'Cell size (H3)',
+      maplayer:'Map layer',
+      basemap:'Basemap',
+      taxon:'Taxonomic group',
+      species:'Species',
+      year:'Year',
+      month:'Month',
+      season:'Season',
+      seasonHint:'Southern hemisphere',
+      sex:'Sex',
+      stage:'Development stage',
+      decomp:'Decomposition code',
+      fishing:'Fishing',
+      debris:'Marine debris',
+      boat:'Boat collision',
+      dredge:'Dredging',
+      aggression:'Aggression',
+      strandingFma:'Stranding FMA',
+      mortalityFma:'At-sea mortality FMA',
+          },
+    taxCetaceans:'Cetaceans',
+    basemaps:{Light:'Light', Satellite:'Satellite', Terrain:'Terrain', Dark:'Dark'},
+    layerSelect:{
+      observed:'Weighted possible mortality locations',
+      estimation:'Estimated at-sea deaths',
+      estLabels:{Low:'Low', Mean:'Mean', High:'High'},
+      estLabelsSwapped:{lowBtn:'Low', meanBtn:'Mean', highBtn:'High'}
+    },
+    legend:{title:'Legend', note:'Distribution of cells across legend bins (current view)', footerPrefix:'Basemap:'},
+    popup:{cell:'Mapped value', sex:'Sex', stage:'Development stage', year:'Year', month:'Month', season:'Season', strandingFma:'Stranding FMA', mortalityFma:'At-sea mortality FMA'},
+    yes:'Yes', no:'No',
+    sexes:{Female:'Female', Male:'Male', Indetermined:'Indetermined'},
+    stages:{Hatchling:'Hatchling', Juvenile:'Juvenile', Adult:'Adult', Fetus:'Fetus', Indetermined:'Indetermined'},
+    seasons:{Summer:'Summer', Autumn:'Autumn', Winter:'Winter', Spring:'Spring'}
+  },
+  'PT-BR': {
+    code:'PT-BR',
+    brand:'Fonseca et al. | Franciscana mortality',
+    tabs:{main:'Principal', bio:'Parâmetros biológicos', anth:'Interações antrópicas'},
+    selectedFilters:'Filtros selecionados',
+    buttons:{reset:'Limpar tudo', apply:'Aplicar', selectAll:'Selecionar tudo', selectNone:'Selecionar nenhum'},
+    sections:{
+      cellsize:'Tamanho da célula (H3)',
+      maplayer:'Camada do mapa',
+      basemap:'Mapa base',
+      taxon:'Grupo taxonômico',
+      species:'Espécies',
+      year:'Ano',
+      month:'Mês',
+      season:'Estação',
+      seasonHint:'Hemisfério sul',
+      sex:'Sexo',
+      stage:'Estágio de desenvolvimento',
+      decomp:'Código de decomposição',
+      fishing:'Pesca',
+      debris:'Detritos marinhos',
+      boat:'Colisão com embarcação',
+      dredge:'Dragagem',
+      aggression:'Agressão',
+      strandingFma:'FMA do encalhe',
+      mortalityFma:'FMA da mortalidade no mar',
+          },
+    taxCetaceans:'Cetáceos',
+    basemaps:{Light:'Claro', Satellite:'Satélite', Terrain:'Terreno', Dark:'Escuro'},
+    layerSelect:{
+      observed:'Localizações possíveis ponderadas',
+      estimation:'Mortes estimadas no mar',
+      estLabels:{Low:'Baixa', Mean:'Média', High:'Alta'},
+      estLabelsSwapped:{lowBtn:'Baixa', meanBtn:'Média', highBtn:'Alta'}
+    },
+    legend:{title:'Legenda', note:'Distribuição das células por classes (visão atual)', footerPrefix:'Mapa base:'},
+    popup:{cell:'Valor mapeado', sex:'Sexo', stage:'Estágio de desenvolvimento', year:'Ano', month:'Mês', season:'Estação', strandingFma:'FMA do encalhe', mortalityFma:'FMA da mortalidade no mar'},
+    yes:'Sim', no:'Não',
+    sexes:{Female:'Fêmea', Male:'Macho', Indetermined:'Indeterminado'},
+    stages:{Hatchling:'Filhote', Juvenile:'Juvenil', Adult:'Adulto', Fetus:'Feto', Indetermined:'Indeterminado'},
+    seasons:{Summer:'Verão', Autumn:'Outono', Winter:'Inverno', Spring:'Primavera'}
+  },
+  'ES': {
+    code:'ES',
+    brand:'Fonseca et al. | Franciscana mortality',
+    tabs:{main:'Principal', bio:'Parámetros biológicos', anth:'Interacciones antrópicas'},
+    selectedFilters:'Filtros seleccionados',
+    buttons:{reset:'Restablecer todo', apply:'Aplicar', selectAll:'Seleccionar todo', selectNone:'Seleccionar ninguno'},
+    sections:{
+      cellsize:'Tamaño de celda (H3)',
+      maplayer:'Capa del mapa',
+      basemap:'Mapa base',
+      taxon:'Grupo taxonómico',
+      species:'Especies',
+      year:'Año',
+      month:'Mes',
+      season:'Estación',
+      seasonHint:'Hemisferio sur',
+      sex:'Sexo',
+      stage:'Etapa de desarrollo',
+      decomp:'Código de descomposición',
+      fishing:'Pesca',
+      debris:'Desechos marinos',
+      boat:'Colisión con embarcación',
+      dredge:'Dragado',
+      aggression:'Agresión',
+      strandingFma:'FMA del varamiento',
+      mortalityFma:'FMA de la mortalidad en el mar',
+          },
+    taxCetaceans:'Cetáceos',
+    basemaps:{Light:'Claro', Satellite:'Satélite', Terrain:'Terreno', Dark:'Oscuro'},
+    layerSelect:{
+      observed:'Ubicaciones posibles ponderadas',
+      estimation:'Muertes estimadas en el mar',
+      estLabels:{Low:'Baja', Mean:'Media', High:'Alta'},
+      estLabelsSwapped:{lowBtn:'Baja', meanBtn:'Media', highBtn:'Alta'}
+    },
+    legend:{title:'Leyenda', note:'Distribución de celdas por clases (vista actual)', footerPrefix:'Mapa base:'},
+    popup:{cell:'Valor mapeado', sex:'Sexo', stage:'Etapa de desarrollo', year:'Año', month:'Mes', season:'Estación', strandingFma:'FMA del varamiento', mortalityFma:'FMA de la mortalidad en el mar'},
+    yes:'Sí', no:'No',
+    sexes:{Female:'Hembra', Male:'Macho', Indetermined:'Indeterminado'},
+    stages:{Hatchling:'Cría', Juvenile:'Juvenil', Adult:'Adulto', Fetus:'Feto', Indetermined:'Indeterminado'},
+    seasons:{Summer:'Verano', Autumn:'Otoño', Winter:'Invierno', Spring:'Primavera'}
+  },
+  'FR': {
+    code:'FR',
+    brand:'Fonseca et al. | Franciscana mortality',
+    tabs:{main:'Principal', bio:'Paramètres biologiques', anth:'Interactions anthropiques'},
+    selectedFilters:'Filtres sélectionnés',
+    buttons:{reset:'Réinitialiser', apply:'Appliquer', selectAll:'Tout sélectionner', selectNone:'Ne rien sélectionner'},
+    sections:{
+      cellsize:'Taille de cellule (H3)',
+      maplayer:'Couche de carte',
+      basemap:'Fond de carte',
+      taxon:'Groupe taxonomique',
+      species:'Espèces',
+      year:'Année',
+      month:'Mois',
+      season:'Saison',
+      seasonHint:'Hémisphère sud',
+      sex:'Sexe',
+      stage:'Stade de développement',
+      decomp:'Code de décomposition',
+      fishing:'Pêche',
+      debris:'Déchets marins',
+      boat:'Collision avec bateau',
+      dredge:'Dragage',
+      aggression:'Agression',
+      strandingFma:'FMA de l’échouage',
+      mortalityFma:'FMA de la mortalité en mer',
+          },
+    taxCetaceans:'Cétacés',
+    basemaps:{Light:'Clair', Satellite:'Satellite', Terrain:'Relief', Dark:'Sombre'},
+    layerSelect:{
+      observed:'Positions possibles pondérées',
+      estimation:'Décès estimés en mer',
+      estLabels:{Low:'Faible', Mean:'Moyenne', High:'Élevée'},
+      estLabelsSwapped:{lowBtn:'Faible', meanBtn:'Moyenne', highBtn:'Élevée'}
+    },
+    legend:{title:'Légende', note:'Répartition des cellules par classes (vue actuelle)', footerPrefix:'Fond de carte :'},
+    popup:{cell:'Valeur cartographiée', sex:'Sexe', stage:'Stade de développement', year:'Année', month:'Mois', season:'Saison', strandingFma:'FMA de l’échouage', mortalityFma:'FMA de la mortalité en mer'},
+    yes:'Oui', no:'Non',
+    sexes:{Female:'Femelle', Male:'Mâle', Indetermined:'Indéterminé'},
+    stages:{Hatchling:'Nouveau-né', Juvenile:'Juvénile', Adult:'Adulte', Fetus:'Fœtus', Indetermined:'Indéterminé'},
+    seasons:{Summer:'Été', Autumn:'Automne', Winter:'Hiver', Spring:'Printemps'}
+  }
+};
+
+let currentLang = 'EN';
+
+function applyLanguage(lang){
+  const L10N = I18N[lang] || I18N['EN'];
+  currentLang = lang;
+
+  // Brand & tabs
+  $('brandText').textContent = L10N.brand;
+  $('tabBtnMain').querySelector('span').textContent = L10N.tabs.main;
+  $('tabBtnBio').querySelector('span').textContent  = L10N.tabs.bio;
+  $('tabBtnAnth').querySelector('span').textContent = L10N.tabs.anth;
+
+  // Panel title depends on active tab — localized
+  const activeTab = (document.querySelector('.rail-btn.active')?.dataset.tab) || 'main';
+  setPanelTitleByTab(activeTab);
+
+  // Footer & buttons
+  $('selectedFiltersTitle').textContent = L10N.selectedFilters;
+  $('resetBtn').textContent = L10N.buttons.reset;
+  $('applyBtn').textContent = L10N.buttons.apply;
+
+  // Sections
+  $('titleCellSize').textContent = L10N.sections.cellsize;
+  $('titleMapLayer').textContent = L10N.sections.maplayer;
+  $('titleBasemap').textContent = L10N.sections.basemap;
+  $('titleTaxon').textContent   = L10N.sections.taxon;
+  $('titleSpecies').textContent = L10N.sections.species;
+  $('titleYear').textContent    = L10N.sections.year;
+  $('titleMonth').textContent   = L10N.sections.month;
+  $('titleSeason').childNodes[0].nodeValue = L10N.sections.season + ' ';
+  $('titleSeasonHint').textContent = L10N.sections.seasonHint;
+  $('titleSex').textContent     = L10N.sections.sex;
+  $('titleStage').textContent   = L10N.sections.stage;
+  $('titleDecomp').textContent  = L10N.sections.decomp;
+  $('titleFishing').textContent = L10N.sections.fishing;
+  $('titleDebris').textContent  = L10N.sections.debris;
+  $('titleBoat').textContent    = L10N.sections.boat;
+  $('titleDredge').textContent  = L10N.sections.dredge;
+  $('titleAggression').textContent = L10N.sections.aggression;
+  $('titleStrandingFma').textContent = L10N.sections.strandingFma;
+  $('titleMortalityFma').textContent = L10N.sections.mortalityFma;
+  // Taxon chip
+  $('taxCetaceans').textContent = L10N.taxCetaceans;
+
+  // Species helpers
+  $('speciesAll').textContent = L10N.buttons.selectAll;
+  $('speciesNone').textContent = L10N.buttons.selectNone;
+
+  // Basemap button labels (text only)
+  $('bmLight').textContent = L10N.basemaps.Light;
+  $('bmSat').textContent   = L10N.basemaps.Satellite;
+  $('bmTer').textContent   = L10N.basemaps.Terrain;
+  $('bmDark').textContent  = L10N.basemaps.Dark;
+
+  // Layer select labels (text only)
+  const optObserved = document.querySelector('#layer-type-select option[value="observed"]');
+  const optEstimation = document.querySelector('#layer-type-select option[value="estimation"]');
+  if(optObserved) optObserved.textContent = L10N.layerSelect.observed;
+  if(optEstimation) optEstimation.textContent = L10N.layerSelect.estimation;
+
+  // Estimation segmented labels (we keep underlying values)
+  $('estLblLow').textContent  = L10N.layerSelect.estLabels.Low;
+  $('estLblMean').textContent = L10N.layerSelect.estLabels.Mean;
+  $('estLblHigh').textContent = L10N.layerSelect.estLabels.High;
+
+  // Yes/No labels in anth
+  $('lblFishYes').textContent = L10N.yes; $('lblFishNo').textContent = L10N.no;
+  $('lblDebYes').textContent  = L10N.yes; $('lblDebNo').textContent  = L10N.no;
+  $('lblBoatYes').textContent = L10N.yes; $('lblBoatNo').textContent = L10N.no;
+  $('lblDredYes').textContent = L10N.yes; $('lblDredNo').textContent = L10N.no;
+  $('lblAgrYes').textContent  = L10N.yes; $('lblAgrNo').textContent  = L10N.no;
+
+  // Legend text elements (note text hidden by CSS anyway)
+  $('legendTitle').textContent = L10N.legend.title;
+  $('legendNote').textContent  = L10N.legend.note;
+  document.getElementById('legendFooter').childNodes[0].nodeValue = L10N.legend.footerPrefix + ' ';
+
+  // Sex & Stage button labels (text only)
+  $('sexFemale').textContent = L10N.sexes.Female;
+  $('sexMale').textContent   = L10N.sexes.Male;
+  $('sexIndet').textContent  = L10N.sexes.Indetermined;
+
+  $('stageHatch').textContent = L10N.stages.Hatchling;
+  $('stageJuv').textContent   = L10N.stages.Juvenile;
+  $('stageAdult').textContent = L10N.stages.Adult;
+  $('stageFetus').textContent = L10N.stages.Fetus;
+  $('stageIndet').textContent = L10N.stages.Indetermined;
+
+  // Language button short code
+  $('langBtn').textContent = L10N.code;
+
+  updateSummary();
+}
+
+// Language menu behavior
+const langBtn = $('langBtn');
+const langMenu = $('langMenu');
+langBtn.addEventListener('click', (e)=>{
+  e.stopPropagation();
+  const isOpen = !langMenu.hasAttribute('hidden');
+  if(isOpen){ langMenu.setAttribute('hidden',''); langBtn.setAttribute('aria-expanded','false'); }
+  else { langMenu.removeAttribute('hidden'); langBtn.setAttribute('aria-expanded','true'); }
+});
+langMenu.addEventListener('click', (e)=>{
+  const li = e.target.closest('li[data-lang]');
+  if(!li) return;
+  const lang = li.dataset.lang;
+  applyLanguage(lang);
+  langMenu.setAttribute('hidden','');
+  langBtn.setAttribute('aria-expanded','false');
+});
+document.addEventListener('click', (e)=>{
+  if(!langMenu.hasAttribute('hidden')){ langMenu.setAttribute('hidden',''); langBtn.setAttribute('aria-expanded','false'); }
+});
+
+/* Initial defaults */
+updateSummary();
+buildLayer();
+applyLanguage('EN');
+</script>
+</body>
+</html>

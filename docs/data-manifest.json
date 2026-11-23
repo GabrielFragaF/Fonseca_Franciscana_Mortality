@@ -1,0 +1,95 @@
+{
+  "title": "Fonseca et al. | Franciscana at-sea mortality",
+  "species": [
+    "Pontoporia blainvillei"
+  ],
+  "source_file": "Franciscana_FMA.parquet",
+  "source_sha256": "c45b5ca38bc06754bec2b371f5b2bdee6571884be5525087193d2f5f1d21ac07",
+  "source_rows": 115220,
+  "individuals": 4302,
+  "fma_assignments": {
+    "stranding_fma": {
+      "description": "FMA assigned to the individual's stranding location.",
+      "rows_by_category": {
+        "FMA IIA": 15200,
+        "FMA IIB": 87400,
+        "FMA III": 12620
+      },
+      "individuals_by_category": {
+        "FMA IIA": 542,
+        "FMA IIB": 3266,
+        "FMA III": 494
+      }
+    },
+    "mortality_fma": {
+      "description": "FMA assigned to each possible at-sea mortality location.",
+      "rows_by_category": {
+        "FMA IIA": 12629,
+        "FMA IIB": 90982,
+        "FMA III": 11609
+      },
+      "individuals_with_positions_by_category": {
+        "FMA IIA": 636,
+        "FMA IIB": 3640,
+        "FMA III": 558
+      }
+    }
+  },
+  "built_utc": "2026-11-23T13:47:57.262802+00:00",
+  "metrics": {
+    "weight_csp": {
+      "source_column": "allocation_weight",
+      "description": "Weighted possible mortality locations; sums to the number of retained strandings.",
+      "sum": 4302.000000000001
+    },
+    "mortality_est_csp_low": {
+      "source_column": "estimated_death_contribution_float_high_39pct",
+      "description": "Lower mortality estimate using the 39% flotation scenario.",
+      "sum": 38374.01713839029
+    },
+    "mortality_est_csp_mean": {
+      "source_column": "estimated_death_contribution_float_mean_31pct",
+      "description": "Mean mortality estimate using the 31% flotation scenario.",
+      "sum": 48276.989303136186
+    },
+    "mortality_est_csp_high": {
+      "source_column": "estimated_death_contribution_float_low_24pct",
+      "description": "Upper mortality estimate using the 24% flotation scenario.",
+      "sum": 62357.77784988423
+    }
+  },
+  "layers": [
+    {
+      "file": "franciscana_h3_r3.geojson",
+      "h3_resolution": 3,
+      "cells": 26,
+      "groups": 6560,
+      "size_bytes": 2914422,
+      "sha256": "d8b568a15bad7b777ba26e8cc1b143f622bc04ae1e052405b772d7a6deaa55be"
+    },
+    {
+      "file": "franciscana_h3_r4.geojson",
+      "h3_resolution": 4,
+      "cells": 109,
+      "groups": 10383,
+      "size_bytes": 4659359,
+      "sha256": "5567084f5731a20dbd513d2d61ee586dc9a20fac248481152aec89075da60c9b"
+    },
+    {
+      "file": "franciscana_h3_r5.geojson",
+      "h3_resolution": 5,
+      "cells": 539,
+      "groups": 20613,
+      "size_bytes": 9412216,
+      "sha256": "c71ee7279f1da896aeea14a07f21b24c427a53c36009b6394837de2e1bcbfb1d"
+    },
+    {
+      "file": "franciscana_h3_r6.geojson",
+      "h3_resolution": 6,
+      "cells": 2828,
+      "groups": 43163,
+      "size_bytes": 20498301,
+      "sha256": "6fbd77eb9937e288a69fe6bd232ac9ced8c0b2bda133ee0e398b27ddb4784dad"
+    }
+  ]
+}
