@@ -59,7 +59,7 @@ body{
 .rail{
   width:var(--rail-w);background:rgba(255,255,255,.75);backdrop-filter:blur(14px);
   border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:stretch;
-  padding:10px 8px;gap:8px
+  padding:10px 8px;gap:8px;overflow-y:auto
 }
 body[data-theme="dark"] .rail{background:rgba(20,21,24,.75)}
 .brand{
@@ -294,6 +294,8 @@ body[data-theme="dark"] .leaflet-popup-hover .leaflet-popup-content{color:#fff} 
         <button id="applyBtn" class="apply-btn" disabled>Apply</button>
       </div>
 
+      <button id="exportBtn" class="btn-small" style="width:100%;margin-top:8px" disabled>Download data</button>
+      <small id="dateBasis" style="display:block;margin-top:6px"></small>
       <div class="footer-bottom">
         <div class="author" id="authorLabel">Author: Gabriel Fraga da Fonseca</div>
         <div class="lang-wrap">
@@ -1160,11 +1162,19 @@ function updateLegendFrozen(cfg){
 
 /* Build / update layer */
 let styleConfig = null;
+let exportState = null;
+let buildId = 0;
 async function buildLayer(){
+  clearTimeout(viewportRefreshTimer);
+  const id=++buildId;
+  $('exportBtn').disabled=true;
+  dirty=false;
+  applyBtn.disabled=true;
   showSpinner('Loading & aggregating…');
   try{
     const res=$('resolution').value, ct=$('counttype').value;
     const data = await getMapData(res);
+    if(id!==buildId || dirty) return;
     currentSourceKey = data.url;
     const caps = capabilityProbe(data);
 
@@ -1180,7 +1190,15 @@ async function buildLayer(){
     const predicate = makePredicate(sel);
 
     const values = aggregateViewport(data, predicate, ct);
-    if(!values || values.length===0){ bumpToast('No data in view'); hideSpinner(); return; }
+    exportState={data,sel,ct,res,breaks:null};
+    $('exportBtn').disabled=false;
+    if(!values.length){
+      if(vtLayer) map.removeLayer(vtLayer);
+      vtLayer=null;
+      $('legendRows').replaceChildren();
+      bumpToast('No data in view');
+      return;
+    }
 
     let brks = winsorizedLogHybridBreaks(values) || quantileBreaks(values);
     const realMax = Math.max(...values);
@@ -1192,6 +1210,7 @@ async function buildLayer(){
     top10Threshold = p90(values);
 
     styleConfig = { breaks: jenksBreaks.slice(), ramp: activeRamp.slice(), opacity: parseFloat($('opacity').value) };
+    exportState.breaks=styleConfig.breaks;
 
     if(vtLayer) map.removeLayer(vtLayer);
     const visibleFeatures=data.collection.features.filter(f=>aggByHex.has(f.properties.h3_index));
@@ -1210,13 +1229,13 @@ async function buildLayer(){
     bumpToast('Layer updated');
   }catch(e){
     console.error(e); bumpToast('Failed to load layer');
-  }finally{ hideSpinner(); dirty=false; applyBtn && applyBtn.setAttribute('disabled',''); }
+  }finally{ if(id===buildId) hideSpinner(); }
 }
 let viewportRefreshTimer=null;
 map.on('moveend',()=>{
-  if(dirty || !vtLayer) return;
+  if(dirty || !exportState) return;
   clearTimeout(viewportRefreshTimer);
-  viewportRefreshTimer=setTimeout(()=>buildLayer(),150);
+  viewportRefreshTimer=setTimeout(()=>{ if(!dirty) buildLayer(); },150);
 });
 
 function styleFn(props){
@@ -1617,6 +1636,7 @@ let currentLang = 'EN';
 function applyLanguage(lang){
   const L10N = I18N[lang] || I18N['EN'];
   currentLang = lang;
+  setExportLanguage(lang);
 
   // Brand & tabs
   $('brandText').textContent = L10N.brand;
@@ -1727,6 +1747,24 @@ document.addEventListener('click', (e)=>{
   if(!langMenu.hasAttribute('hidden')){ langMenu.setAttribute('hidden',''); langBtn.setAttribute('aria-expanded','false'); }
 });
 
+</script>
+<dialog id="exportDialog" style="max-width:min(380px,80vw);border:1px solid #7899a8;border-radius:16px;padding:24px;background:white;color:#123344">
+  <form method="dialog">
+    <strong id="exportTitle"></strong>
+    <p id="exportScope"></p>
+    <p id="exportStats"></p>
+    <select id="exportFormat" aria-label="Format" style="width:100%;padding:9px;color:#123344;background:white">
+      <option value="geojson">GeoJSON</option><option value="shp">Shapefile</option><option value="csv">CSV</option>
+    </select>
+    <div class="control-row" style="margin-top:16px">
+      <button class="btn-small" id="exportClose"></button>
+      <button type="button" class="apply-btn" id="exportSave">ZIP</button>
+    </div>
+  </form>
+</dialog>
+<script src="./vendor/spatial.js"></script>
+<script src="./export.js"></script>
+<script>
 /* Initial defaults */
 updateSummary();
 buildLayer();
