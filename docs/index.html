@@ -577,7 +577,7 @@ const map = L.map('map',{zoomSnap:0.25,worldCopyJump:true}).setView([-24,-45],5)
 let vtLayer = null;
 
 const BASEMAPS = {
-  Light: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'&copy; OpenStreetMap contributors' }),
+  Light: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'&copy; OpenStreetMap contributors, fallback &copy; CARTO', maxZoom:19 }),
   Dark: L.layerGroup([
     L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
       attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community',
@@ -591,9 +591,15 @@ const BASEMAPS = {
   Terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{ attribution:'Map data: &copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap (CC-BY-SA)' }),
   Satellite: L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{ attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics' })
 };
+BASEMAPS.Light.on('tileerror',({tile,coords:{x,y,z}})=>{
+  if(tile.dataset.fallback) return;
+  tile.dataset.fallback='true';
+  tile.src=`https://a.basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`;
+});
 let baseLayer = null;
 function setBasemap(name){
   const next = BASEMAPS[name] || BASEMAPS.Light;
+  if(next===baseLayer) return;
   if(baseLayer) map.removeLayer(baseLayer);
   baseLayer = next.addTo(map);
   if (baseLayer.setZIndex) baseLayer.setZIndex(100);
@@ -720,7 +726,7 @@ baseBox && baseBox.addEventListener('click',e=>{
   [...baseBox.querySelectorAll('button')].forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
   setBasemap(btn.dataset.map);
-  markDirty();
+  updateSummary();
 });
 
 /* Map layer selection -> #counttype */
@@ -881,9 +887,12 @@ function fileFor(res){ return `./data/franciscana_h3_${res}.geojson?v=franciscan
 async function getMapData(res){
   const url=fileFor(res);
   if(mapDataCache.has(url)) return mapDataCache.get(url);
-  const response=await fetch(url);
-  if(!response.ok) throw new Error(`Could not load ${url}: HTTP ${response.status}`);
-  const collection=await response.json();
+  async function load(cache){
+    const response=await fetch(url,{cache});
+    if(!response.ok) throw new Error(`Could not load ${url}: HTTP ${response.status}`);
+    return response.json();
+  }
+  const collection=await load('default').catch(()=>load('reload'));
   for(const feature of collection.features){
     const ring=feature.geometry?.coordinates?.[0]||[];
     const xs=ring.map(p=>p[0]), ys=ring.map(p=>p[1]);
@@ -970,7 +979,7 @@ function getMonthRange(){
 }
 
 /* Predicate construction */
-function readFilterSelections(caps){
+function captureSelections(){
   const sel = {
     species: new Set(getSpecies()),
     development_stage: new Set(getBioSet('stage').map(v=> v==='Indetermined' ? 'Unknown' : v)),
@@ -993,6 +1002,9 @@ function readFilterSelections(caps){
     const v = getAnthRadio(name);
     if(v==='Yes'||v==='No') sel[key].add(v);
   });
+  return sel;
+}
+function readFilterSelections(caps,sel=captureSelections()){
   const ignored=[];
   if(!caps.hasYear && sel.year.size){ sel.year.clear(); ignored.push('Year'); }
   if(!caps.hasMonth && sel.month.size){ sel.month.clear(); ignored.push('Month'); }
@@ -1173,8 +1185,9 @@ async function buildLayer(){
   showSpinner('Loading & aggregating…');
   try{
     const res=$('resolution').value, ct=$('counttype').value;
+    const requested=captureSelections();
     const data = await getMapData(res);
-    if(id!==buildId || dirty) return;
+    if(id!==buildId) return;
     currentSourceKey = data.url;
     const caps = capabilityProbe(data);
 
@@ -1186,7 +1199,14 @@ async function buildLayer(){
     yWrap.dataset.endFrac   = Math.max(parseFloat(yWrap.dataset.startFrac), Math.min(1, parseFloat(yWrap.dataset.endFrac||'1')));
     reflowSliders();
 
-    const sel = readFilterSelections(caps);
+    const sel = readFilterSelections(caps,requested);
+    renderApplied(data,sel,ct,res);
+  }catch(e){
+    if(id!==buildId) return;
+    console.error(e); markDirty(); bumpToast('Layer failed to load. Press Apply to retry.');
+  }finally{ if(id===buildId) hideSpinner(); }
+}
+function renderApplied(data,sel,ct,res){
     const predicate = makePredicate(sel);
 
     const values = aggregateViewport(data, predicate, ct);
@@ -1227,15 +1247,15 @@ async function buildLayer(){
 
     updateLegendFrozen({ breaks: styleConfig.breaks, ramp: styleConfig.ramp, histCounts: histogramCounts, firstFloorApplied:false });
     bumpToast('Layer updated');
-  }catch(e){
-    console.error(e); bumpToast('Failed to load layer');
-  }finally{ if(id===buildId) hideSpinner(); }
 }
 let viewportRefreshTimer=null;
 map.on('moveend',()=>{
-  if(dirty || !exportState) return;
+  if(!exportState) return;
   clearTimeout(viewportRefreshTimer);
-  viewportRefreshTimer=setTimeout(()=>{ if(!dirty) buildLayer(); },150);
+  viewportRefreshTimer=setTimeout(()=>{
+    const {data,sel,ct,res}=exportState;
+    renderApplied(data,sel,ct,res);
+  },150);
 });
 
 function styleFn(props){
